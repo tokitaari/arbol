@@ -130,10 +130,10 @@ pub fn remove_at(root: &mut Node, index: &[usize]) -> Option<Node> {
         node.children.remove(last)
     };
     let subtract = |node: &mut Node| {
-        node.size -= removed.size;
-        node.allocated -= removed.allocated;
-        node.files -= removed.files;
-        node.dirs -= removed.dirs + 1;
+        node.size = node.size.saturating_sub(removed.size);
+        node.allocated = node.allocated.saturating_sub(removed.allocated);
+        node.files = node.files.saturating_sub(removed.files);
+        node.dirs = node.dirs.saturating_sub(removed.dirs + 1);
     };
     let mut node = root;
     for &i in parents {

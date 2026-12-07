@@ -109,8 +109,11 @@ impl ArbolApp {
     /// Pick up a finished scan from the worker thread.
     fn poll_scan(&mut self) {
         let Some(scan) = &self.scan else { return };
-        let Ok(result) = scan.result.try_recv() else {
-            return;
+        let result = match scan.result.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return,
+            // The worker thread died without sending a result.
+            Err(mpsc::TryRecvError::Disconnected) => Err(io::Error::other("the scan crashed")),
         };
         let scan = self.scan.take().unwrap();
         let cancelled = scan.scanner.is_cancelled();
