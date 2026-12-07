@@ -1,0 +1,14 @@
+[package]
+name = "arbol-core"
+description = "Fast parallel directory size scanner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rayon = "1.12"
+
+[dev-dependencies]
+tempfile = "3"

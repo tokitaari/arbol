@@ -1,0 +1,16 @@
+[package]
+name = "arbol-cli"
+description = "Command line disk space analyzer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "arbol"
+path = "src/main.rs"
+
+[dependencies]
+arbol-core = { path = "../arbol-core" }
+clap = { version = "4.6", features = ["derive"] }
