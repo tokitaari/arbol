@@ -1,11 +1,19 @@
 use std::fs;
 use std::path::Path;
 
-use arbol_core::{Metric, ScanOptions, Scanner};
+use arbol_core::{Metric, ScanMethod, ScanOptions, Scanner};
 
 fn write(path: &Path, bytes: usize) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, vec![b'x'; bytes]).unwrap();
+}
+
+/// These tests cover the folder walk; the fast NTFS scan has its own tests.
+fn walker() -> Scanner {
+    Scanner::new(ScanOptions {
+        method: ScanMethod::Walk,
+        ..ScanOptions::default()
+    })
 }
 
 fn sample() -> tempfile::TempDir {
@@ -22,9 +30,7 @@ fn sample() -> tempfile::TempDir {
 #[test]
 fn sums_sizes_and_counts() {
     let dir = sample();
-    let tree = Scanner::new(ScanOptions::default())
-        .scan(dir.path())
-        .unwrap();
+    let tree = walker().scan(dir.path()).unwrap();
     assert_eq!(tree.size, 8110);
     assert_eq!(tree.files, 4);
     assert_eq!(tree.dirs, 4);
@@ -41,9 +47,7 @@ fn sums_sizes_and_counts() {
 #[test]
 fn ranks_largest_first() {
     let dir = sample();
-    let tree = Scanner::new(ScanOptions::default())
-        .scan(dir.path())
-        .unwrap();
+    let tree = walker().scan(dir.path()).unwrap();
     let names: Vec<_> = tree.children.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["big", "small", "empty"]);
 
@@ -61,7 +65,7 @@ fn ranks_largest_first() {
 #[test]
 fn progress_matches_result() {
     let dir = sample();
-    let scanner = Scanner::new(ScanOptions::default());
+    let scanner = walker();
     let tree = scanner.scan(dir.path()).unwrap();
     let p = scanner.progress().snapshot();
     assert_eq!(p.files, tree.files);
@@ -73,7 +77,7 @@ fn progress_matches_result() {
 #[test]
 fn rejects_missing_and_file_roots() {
     let dir = sample();
-    let scanner = Scanner::new(ScanOptions::default());
+    let scanner = walker();
     assert!(scanner.scan(&dir.path().join("nope")).is_err());
     assert!(scanner.scan(&dir.path().join("top.txt")).is_err());
 }
@@ -87,7 +91,7 @@ fn skips_symlinks_and_counts_hard_links_once() {
     std::os::unix::fs::symlink(root, root.join("small/loop")).unwrap();
     fs::hard_link(root.join("big/a.bin"), root.join("small/a-again.bin")).unwrap();
 
-    let tree = Scanner::new(ScanOptions::default()).scan(root).unwrap();
+    let tree = walker().scan(root).unwrap();
     assert_eq!(tree.size, 8110);
     assert_eq!(tree.files, 4);
 }
@@ -95,7 +99,7 @@ fn skips_symlinks_and_counts_hard_links_once() {
 #[test]
 fn cancel_returns_partial_tree() {
     let dir = sample();
-    let scanner = Scanner::new(ScanOptions::default());
+    let scanner = walker();
     scanner.cancel();
     let tree = scanner.scan(dir.path()).unwrap();
     assert_eq!(tree.files, 0);
