@@ -11,6 +11,20 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 
 use crate::node::{Metric, Node};
+use crate::ntfs;
+
+/// How to read the folder tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScanMethod {
+    /// Use the fast NTFS scan where possible (Windows, NTFS drive,
+    /// administrator), otherwise walk the folders.
+    #[default]
+    Auto,
+    /// Always list folders one by one (works everywhere, no admin needed).
+    Walk,
+    /// Only use the fast NTFS scan; fail if it is not possible.
+    Mft,
+}
 
 /// Settings for a scan.
 #[derive(Debug, Clone, Default)]
@@ -20,6 +34,8 @@ pub struct ScanOptions {
     pub one_file_system: bool,
     /// Number of worker threads; 0 means one per CPU core.
     pub threads: usize,
+    /// Fast NTFS scan or folder walk.
+    pub method: ScanMethod,
 }
 
 /// Live counters, updated while a scan runs. Safe to read from another
@@ -30,6 +46,7 @@ pub struct Progress {
     dirs: AtomicU64,
     bytes: AtomicU64,
     errors: AtomicU64,
+    fast: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -38,6 +55,8 @@ pub struct ProgressSnapshot {
     pub dirs: u64,
     pub bytes: u64,
     pub errors: u64,
+    /// True if the fast NTFS scan was used.
+    pub fast: bool,
 }
 
 impl Progress {
@@ -47,7 +66,18 @@ impl Progress {
             dirs: self.dirs.load(Ordering::Relaxed),
             bytes: self.bytes.load(Ordering::Relaxed),
             errors: self.errors.load(Ordering::Relaxed),
+            fast: self.fast.load(Ordering::Relaxed),
         }
+    }
+
+    pub(crate) fn add(&self, files: u64, bytes: u64, dirs: u64) {
+        self.files.fetch_add(files, Ordering::Relaxed);
+        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+        self.dirs.fetch_add(dirs, Ordering::Relaxed);
+    }
+
+    pub(crate) fn add_error(&self) {
+        self.errors.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -84,7 +114,8 @@ impl Scanner {
         Arc::clone(&self.progress)
     }
 
-    /// Ask a running scan to stop soon. `scan` then returns the partial tree.
+    /// Ask a running scan to stop soon. A folder walk then returns the
+    /// partial tree; the fast NTFS scan returns an `Interrupted` error.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
@@ -94,11 +125,96 @@ impl Scanner {
     }
 
     /// Scan `root` and return its folder tree, children sorted largest first.
+    /// With [`ScanMethod::Auto`] this reads the NTFS Master File Table when it
+    /// can (Windows, NTFS, administrator) and walks the folders otherwise.
+    /// A fast scan reads the whole volume even for a sub-folder, so progress
+    /// counts the whole drive. It also counts NTFS system files ($MFT, ...)
+    /// at the drive root, like WizTree does.
     /// `root` itself may be a symlink or junction (it is resolved, like
     /// `du -H`); links found inside the tree are never followed.
     /// Fails only if `root` itself is not a readable directory; errors deeper
     /// down are counted in [`Progress`] and flagged on the affected [`Node`].
     pub fn scan(&self, root: &Path) -> io::Result<Node> {
+        if self.options.method != ScanMethod::Walk {
+            match self.scan_fast(root) {
+                Ok(tree) => return Ok(tree),
+                Err(err) if self.options.method == ScanMethod::Mft => return Err(err),
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => {
+                    return Err(err);
+                }
+                Err(_) => {} // fall back to walking
+            }
+        }
+        self.walk(root)
+    }
+
+    /// Read an NTFS volume or disk image directly, from any `Read + Seek`
+    /// source (on Windows `\\.\C:` needs administrator rights). Returns the
+    /// tree of the whole volume.
+    pub fn scan_ntfs<R: io::Read + io::Seek>(
+        &self,
+        volume: &mut R,
+        root_name: &str,
+    ) -> io::Result<Node> {
+        let tree = ntfs::scan_volume(volume, root_name, &self.progress, &self.cancel)?;
+        self.progress.fast.store(true, Ordering::Relaxed);
+        Ok(tree)
+    }
+
+    fn scan_fast(&self, root: &Path) -> io::Result<Node> {
+        // A regular file is treated as an NTFS disk image (any platform).
+        if fs::metadata(root)?.is_file() {
+            let mut file = io::BufReader::with_capacity(1 << 20, fs::File::open(root)?);
+            return self.scan_ntfs(&mut file, &root.display().to_string());
+        }
+        self.scan_fast_dir(root)
+    }
+
+    #[cfg(windows)]
+    fn scan_fast_dir(&self, root: &Path) -> io::Result<Node> {
+        use std::path::{Component, Prefix};
+
+        let full = fs::canonicalize(root)?;
+        let mut comps = full.components();
+        let letter = match comps.next() {
+            Some(Component::Prefix(p)) => match p.kind() {
+                Prefix::VerbatimDisk(d) | Prefix::Disk(d) => d as char,
+                _ => return Err(io::Error::from(io::ErrorKind::Unsupported)),
+            },
+            _ => return Err(io::Error::from(io::ErrorKind::Unsupported)),
+        };
+        // Opening the raw volume fails without administrator rights.
+        let volume = fs::File::open(format!(r"\\.\{letter}:"))?;
+        let mut volume = io::BufReader::with_capacity(1 << 16, volume);
+        let drive = format!(r"{letter}:\");
+        let mut tree = self.scan_ntfs(&mut volume, &drive)?;
+
+        // Narrow down to the requested folder.
+        for comp in comps {
+            let Component::Normal(name) = comp else {
+                continue;
+            };
+            let name = name.to_string_lossy();
+            let pos = tree
+                .children
+                .iter()
+                .position(|c| c.name.eq_ignore_ascii_case(&name) || c.name == name)
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+            tree = tree.children.swap_remove(pos);
+        }
+        tree.name = root.display().to_string();
+        Ok(tree)
+    }
+
+    #[cfg(not(windows))]
+    fn scan_fast_dir(&self, _root: &Path) -> io::Result<Node> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the fast NTFS scan of a folder is only available on Windows",
+        ))
+    }
+
+    fn walk(&self, root: &Path) -> io::Result<Node> {
         let meta = fs::metadata(root)?;
         if !meta.is_dir() {
             return Err(io::Error::new(

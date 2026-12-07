@@ -5,14 +5,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use arbol_core::{format_size, Metric, Node, ScanOptions, Scanner};
+use arbol_core::{format_size, Metric, Node, ScanMethod, ScanOptions, Scanner};
 use clap::Parser;
 
 /// Scan a drive or folder and rank its folders from largest to smallest.
 #[derive(Parser, Debug)]
 #[command(name = "arbol", version)]
 struct Args {
-    /// Drive or folder to scan, e.g. C:\ or /home
+    /// Drive or folder to scan, e.g. C:\ or /home (or an NTFS disk image file)
     #[arg(default_value = ".")]
     path: PathBuf,
 
@@ -36,6 +36,14 @@ struct Args {
     #[arg(short = 'x', long)]
     one_file_system: bool,
 
+    /// Always list folders one by one, never use the fast NTFS scan
+    #[arg(long, conflicts_with = "mft")]
+    walk: bool,
+
+    /// Only use the fast NTFS scan (Windows: needs an administrator terminal)
+    #[arg(long)]
+    mft: bool,
+
     /// Worker threads (0 = one per CPU core)
     #[arg(short = 'j', long, default_value_t = 0)]
     threads: usize,
@@ -52,6 +60,13 @@ fn main() -> ExitCode {
     let scanner = Scanner::new(ScanOptions {
         one_file_system: args.one_file_system,
         threads: args.threads,
+        method: if args.walk {
+            ScanMethod::Walk
+        } else if args.mft {
+            ScanMethod::Mft
+        } else {
+            ScanMethod::Auto
+        },
     });
 
     let started = Instant::now();
@@ -109,11 +124,12 @@ fn main() -> ExitCode {
     }
 
     eprintln!(
-        "\n{} in {} files and {} folders, scanned in {:.2}s{}",
+        "\n{} in {} files and {} folders, scanned in {:.2}s{}{}",
         format_size(tree.metric(metric)),
         tree.files,
         tree.dirs,
         elapsed.as_secs_f64(),
+        if stats.fast { " (fast NTFS scan)" } else { "" },
         if stats.errors > 0 {
             format!(" ({} folders or files could not be read)", stats.errors)
         } else {
