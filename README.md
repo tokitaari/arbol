@@ -5,8 +5,8 @@ its folders from largest to smallest, like WizTree or TreeSize.
 
 Windows first; Linux and macOS work too.
 
-> Status: early. This is the scanner core and a command line tool. A desktop
-> app and a faster NTFS scan for Windows are next.
+> Status: early. Scanner core, fast NTFS scan and a command line tool. A
+> desktop app is next.
 
 ## Usage
 
@@ -14,10 +14,13 @@ Windows first; Linux and macOS work too.
 arbol [PATH] [OPTIONS]
 
   PATH                  Drive or folder to scan (default: current folder), e.g. C:\
+                        A file path is read as an NTFS disk image.
   -d, --depth <N>       How many folder levels to show (default 1)
   -n, --top <N>         How many folders to show per level, or in total with --flat (default 20)
   -f, --flat            List the largest folders anywhere in the tree
       --on-disk         Rank by size on disk instead of file size
+      --walk            Always list folders one by one (no fast NTFS scan)
+      --mft             Only use the fast NTFS scan; fail if it isn't possible
   -x, --one-file-system Stay on the filesystem of PATH (Unix only)
   -j, --threads <N>     Worker threads (0 = one per CPU core)
 ```
@@ -35,8 +38,10 @@ Example:
  ...
 ```
 
-On Windows, run it from an administrator terminal to also see folders that
-need admin rights (such as `C:\Windows\WinSxS` parts and other users' profiles).
+On Windows, run it from an **administrator terminal**: Arbol then reads the
+NTFS Master File Table directly (like WizTree), which scans a whole drive in
+seconds and includes folders that are normally access-denied. Without admin
+rights, or on other filesystems, it falls back to listing folders one by one.
 
 ## Building
 
@@ -57,7 +62,14 @@ Every push also builds Windows, Linux and macOS binaries in GitHub Actions
 
 ## How it works
 
-Each folder is listed once; sub-folders are scanned in parallel on all CPU
+**Fast NTFS scan** (Windows, administrator): Arbol opens the raw volume
+(`\\.\C:`), reads the Master File Table sequentially in 4 MiB chunks and
+rebuilds the folder tree from each file record's name, parent folder and
+size. No folder is opened one by one. Hard links are counted once, sparse
+and compressed files report their real size on disk, and NTFS system files
+(`$MFT`, `$LogFile`, ...) show up at the drive root.
+
+**Folder walk** (everywhere else): each folder is listed once; sub-folders are scanned in parallel on all CPU
 cores. Symlinks and junctions are never followed, and on Unix hard-linked
 files are counted once. Folders that cannot be read are marked
 `[access denied]` and the scan carries on.

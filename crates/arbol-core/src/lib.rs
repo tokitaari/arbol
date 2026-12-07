@@ -12,8 +12,9 @@
 
 mod format;
 mod node;
+mod ntfs;
 mod scan;
 
 pub use format::format_size;
 pub use node::{Metric, Node};
-pub use scan::{Progress, ProgressSnapshot, ScanOptions, Scanner};
+pub use scan::{Progress, ProgressSnapshot, ScanMethod, ScanOptions, Scanner};
