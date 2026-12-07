@@ -94,6 +94,8 @@ impl Scanner {
     }
 
     /// Scan `root` and return its folder tree, children sorted largest first.
+    /// `root` itself may be a symlink or junction (it is resolved, like
+    /// `du -H`); links found inside the tree are never followed.
     /// Fails only if `root` itself is not a readable directory; errors deeper
     /// down are counted in [`Progress`] and flagged on the affected [`Node`].
     pub fn scan(&self, root: &Path) -> io::Result<Node> {
@@ -167,6 +169,7 @@ fn scan_dir(path: &Path, ctx: &Ctx) -> Node {
         // On Windows file_type() and metadata() come from the directory
         // listing itself, so no extra system call per file.
         let Ok(file_type) = entry.file_type() else {
+            node.error = true;
             ctx.progress.errors.fetch_add(1, Ordering::Relaxed);
             continue;
         };
@@ -180,6 +183,7 @@ fn scan_dir(path: &Path, ctx: &Ctx) -> Node {
             continue;
         }
         let Ok(meta) = entry.metadata() else {
+            node.error = true;
             ctx.progress.errors.fetch_add(1, Ordering::Relaxed);
             continue;
         };

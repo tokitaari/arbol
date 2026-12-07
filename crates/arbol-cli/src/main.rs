@@ -59,7 +59,10 @@ fn main() -> ExitCode {
     let reporter = io::stderr().is_terminal().then(|| {
         let progress = scanner.progress();
         thread::spawn(move || {
-            while done_rx.recv_timeout(Duration::from_millis(150)).is_err() {
+            // Stops when the sender is dropped (Disconnected) after the scan.
+            while let Err(mpsc::RecvTimeoutError::Timeout) =
+                done_rx.recv_timeout(Duration::from_millis(150))
+            {
                 let p = progress.snapshot();
                 eprint!(
                     "\rScanning… {} files, {} folders, {}   ",
