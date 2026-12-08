@@ -96,7 +96,7 @@ telemetry, no update check ([privacy policy](CODE_SIGNING.md#privacy-policy)).
 ## Making a release
 
 See [docs/releasing.md](docs/releasing.md) for tagging a release, setting up
-SignPath signing and the Microsoft Store listing.
+SignPath signing and the Microsoft Store (MSIX) package.
 
 ## Layout
 

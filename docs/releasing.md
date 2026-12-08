@@ -56,18 +56,37 @@ Artifact configuration `installer`:
 
 (Check the exact syntax against the SignPath docs when creating them.)
 
-## Microsoft Store
+## Microsoft Store (MSIX)
 
-Arbol is submitted as a Win32 app (EXE installer), so the Store installs the
-signed `…-setup.exe` from the GitHub Release.
+The Store gets an MSIX package. Microsoft signs it, installs and updates it
+for users and removes it cleanly. The GitHub Release keeps the
+SignPath-signed `.exe` files and installer.
 
-- Partner Center → Apps and games → New product → *EXE or MSI app*,
-  reserve the name.
-- Package URL: the versioned release asset, e.g.
-  `https://github.com/tokitaari/arbol/releases/download/v0.1.0/arbol-v0.1.0-windows-x64-setup.exe`
-- Architecture: x64. Installer parameters for silent install:
-  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+1. Partner Center → Apps and games → New product → *MSIX or PWA app*,
+   reserve the name.
+2. Product identity page: copy *Package/Identity/Name*,
+   *Package/Identity/Publisher* and *Package/Properties/PublisherDisplayName*
+   into GitHub variables `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and
+   `STORE_PUBLISHER_DISPLAY_NAME`.
+3. Tag a release. The workflow run then has a `store-msix` artifact
+   (`arbol-vX.Y.Z-windows-x64.msix`); upload it in the Partner Center
+   submission under *Packages*.
+
+### Admin rights (`allowElevation`)
+
+The fast NTFS scan needs administrator rights. The MSIX declares the
+restricted capability `allowElevation` so **Restart as administrator** works
+in the Store version. The Store reviews restricted capabilities strictly:
+explain in the submission's *Submission options → Restricted capabilities*
+why it's needed (reading the NTFS Master File Table read-only for a fast
+disk usage scan, only after the user clicks Restart as administrator), and
+consider asking `reportapp@microsoft.com` beforehand. If it's refused, set
+the variable `STORE_ALLOW_ELEVATION` to `false`: the Store version then
+always uses the normal (slower) folder scan.
+
+### Store listing
+
 - Privacy policy URL:
   `https://github.com/tokitaari/arbol/blob/main/CODE_SIGNING.md#privacy-policy`
-- Store logo: `assets/arbol.png` (1024×1024). Screenshots: `docs/screenshot.png`.
-- Each new version: update the package URL to the new release asset.
+- Store logo: `assets/arbol.png` (1024×1024). Screenshot: `docs/screenshot.png`.
+- Tile images are in `packaging/msix/Assets/`.

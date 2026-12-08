@@ -31,6 +31,12 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.0 installer\arbol.iss
+      - name: Build MSIX (test identity)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >
+          ./packaging/msix/build-msix.ps1 -Version 0.0.0 -BinDir target/release -OutDir dist
+          -IdentityName Arbol.CI -Publisher "CN=Arbol CI" -PublisherDisplayName "Arbol CI"
       - uses: actions/upload-artifact@v4
         with:
           name: arbol-${{ runner.os }}
@@ -40,4 +46,5 @@ jobs:
             target/release/arbol-gui
             target/release/arbol-gui.exe
             dist/*-setup.exe
+            dist/*.msix
           if-no-files-found: error
