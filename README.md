@@ -5,10 +5,31 @@ its folders from largest to smallest, like WizTree or TreeSize.
 
 Windows first; Linux and macOS work too.
 
-> Status: early. Scanner core, fast NTFS scan and a command line tool. A
-> desktop app is next.
+> Status: early. Desktop app, command line tool, and a fast NTFS scan on
+> Windows.
 
-## Usage
+![Arbol desktop app](docs/screenshot.png)
+
+## Desktop app
+
+Run `arbol-gui` (or `arbol-gui.exe`), pick a drive or folder and press
+**Scan**. Folders are listed largest first. Click a column header to sort by
+name, size or file count, click the arrows or double-click a row to open a
+folder, and right-click a folder to:
+
+- open it or show it in Explorer / the file manager,
+- copy its path,
+- scan just that folder,
+- move it to the Recycle Bin (after a confirmation).
+
+`[N files]` rows are the files directly inside a folder. Tick **Size on disk**
+to see the space used on disk instead of file sizes. You can also start it
+with a path: `arbol-gui D:\`.
+
+On Windows, if Arbol isn't running as administrator, the status bar offers
+**Restart as administrator** for the fast NTFS scan.
+
+## Command line
 
 ```text
 arbol [PATH] [OPTIONS]
@@ -45,10 +66,10 @@ rights, or on other filesystems, it falls back to listing folders one by one.
 
 ## Building
 
-Needs [Rust](https://rustup.rs) 1.82 or newer.
+Needs [Rust](https://rustup.rs) 1.95 or newer (1.82 for the scanner and CLI alone).
 
 ```sh
-cargo build --release      # binary in target/release/arbol(.exe)
+cargo build --release      # target/release/arbol(.exe) and arbol-gui(.exe)
 cargo test
 ```
 
@@ -59,6 +80,7 @@ Every push also builds Windows, Linux and macOS binaries in GitHub Actions
 
 - `crates/arbol-core`: the scanner library (parallel walk, folder tree, ranking, live progress, cancel).
 - `crates/arbol-cli`: the `arbol` command line tool.
+- `crates/arbol-gui`: the `arbol-gui` desktop app ([egui](https://github.com/emilk/egui)).
 
 ## How it works
 
