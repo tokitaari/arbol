@@ -19,3 +19,6 @@ egui_extras = "0.38"
 rfd = "0.18"
 trash = "5.4"
 opener = { version = "0.9", features = ["reveal"] }
+
+[build-dependencies]
+winresource = "0.1"

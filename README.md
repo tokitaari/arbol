@@ -88,17 +88,19 @@ and run `arbol-gui` (desktop app) or `arbol` (command line). The builds are
 not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the
 first time (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
 
+Windows releases also include an installer (`…-setup.exe`) with a Start
+menu entry and an uninstaller.
+
+## Code signing and privacy
+
+Windows builds will be signed through SignPath Foundation; see the
+[code signing policy](CODE_SIGNING.md). Arbol sends no data anywhere: no
+telemetry, no update check ([privacy policy](CODE_SIGNING.md#privacy-policy)).
+
 ## Making a release
 
-1. Set the new version in `Cargo.toml` (`[workspace.package] version`) and
-   merge that to `main`.
-2. Tag it and push the tag:
-   ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-3. The *Release* workflow builds every platform and publishes a GitHub
-   Release with the `.zip` / `.tar.gz` downloads and `SHA256SUMS.txt`.
+See [docs/releasing.md](docs/releasing.md) for tagging a release, setting up
+SignPath signing and the Microsoft Store (MSIX) package.
 
 ## Layout
 

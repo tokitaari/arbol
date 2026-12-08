@@ -2,13 +2,16 @@ name: Release
 
 # Push a tag like v0.1.0 to build Arbol for every platform and publish a
 # GitHub Release with the downloads. The tag must match the version in
-# Cargo.toml.
+# Cargo.toml. Windows files are signed through SignPath once the
+# SIGNPATH_* variables and secret are set, and an MSIX for the Microsoft
+# Store is built once the STORE_* variables are set (see docs/releasing.md).
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,62 +22,163 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, name: linux-x64 }
           - { os: macos-latest, target: aarch64-apple-darwin, name: macos-arm64 }
           - { os: macos-latest, target: x86_64-apple-darwin, name: macos-x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Check tag matches Cargo.toml version
-        shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
             exit 1
           fi
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-
       - run: cargo build --release --locked --target ${{ matrix.target }}
-
       - name: Package
         id: package
-        shell: bash
         run: |
           dir="arbol-${GITHUB_REF_NAME}-${{ matrix.name }}"
           mkdir "$dir"
           bin="target/${{ matrix.target }}/release"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "$bin/arbol.exe" "$bin/arbol-gui.exe" README.md LICENSE "$dir/"
-            7z a -tzip "$dir.zip" "$dir" > /dev/null
-            echo "asset=$dir.zip" >> "$GITHUB_OUTPUT"
-          else
-            cp "$bin/arbol" "$bin/arbol-gui" README.md LICENSE "$dir/"
-            tar czf "$dir.tar.gz" "$dir"
-            echo "asset=$dir.tar.gz" >> "$GITHUB_OUTPUT"
-          fi
-
+          cp "$bin/arbol" "$bin/arbol-gui" README.md LICENSE "$dir/"
+          tar czf "$dir.tar.gz" "$dir"
+          echo "asset=$dir.tar.gz" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: release-${{ matrix.name }}
           path: ${{ steps.package.outputs.asset }}
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-latest
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches Cargo.toml version
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Collect binaries
+        run: |
+          mkdir bin
+          cp target/x86_64-pc-windows-msvc/release/arbol.exe \
+             target/x86_64-pc-windows-msvc/release/arbol-gui.exe bin/
+
+      # --- Sign the programs (only when SignPath is set up) ---
+      - name: Upload unsigned binaries
+        id: unsigned-binaries
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-binaries
+          path: bin/
+      - name: Sign binaries
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: bin-signed
+      - name: Use signed binaries
+        if: env.SIGN == 'true'
+        run: cp -f bin-signed/*.exe bin/
+
+      # --- Installer ---
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: >
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          /DAppVersion=${{ steps.version.outputs.version }}
+          /DSourceDir=..\bin /DOutputDir=..\dist installer\arbol.iss
+      - name: Upload unsigned installer
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: dist/
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+      - name: Use signed installer
+        if: env.SIGN == 'true'
+        run: cp -f dist-signed/*.exe dist/
+
+      # --- Microsoft Store package (the Store signs it) ---
+      - name: Build MSIX for the Store
+        if: vars.STORE_IDENTITY_NAME != ''
+        shell: pwsh
+        run: >
+          ./packaging/msix/build-msix.ps1 -Version ${{ steps.version.outputs.version }}
+          -BinDir bin -OutDir store
+          -IdentityName "${{ vars.STORE_IDENTITY_NAME }}"
+          -Publisher "${{ vars.STORE_PUBLISHER }}"
+          -PublisherDisplayName "${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}"
+          ${{ vars.STORE_ALLOW_ELEVATION == 'false' && '-NoElevation' || '' }}
+      - name: Upload MSIX (for Partner Center, not part of the release)
+        if: vars.STORE_IDENTITY_NAME != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-msix
+          path: store/*.msix
+
+      - name: Package zip
+        run: |
+          dir="arbol-${GITHUB_REF_NAME}-windows-x64"
+          mkdir "$dir"
+          cp bin/arbol.exe bin/arbol-gui.exe README.md LICENSE "$dir/"
+          7z a -tzip "dist/$dir.zip" "$dir" > /dev/null
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: dist/
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: release-*
           merge-multiple: true
       - name: Checksums
         working-directory: dist
