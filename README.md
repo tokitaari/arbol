@@ -122,6 +122,10 @@ cores. Symlinks and junctions are never followed, and on Unix hard-linked
 files are counted once. Folders that cannot be read are marked
 `[access denied]` and the scan carries on.
 
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE).

@@ -4,8 +4,10 @@ Notes for maintainers.
 
 ## Cutting a release
 
-1. Set the version in `Cargo.toml` (`[workspace.package] version`) and merge
-   to `main`.
+1. Move the `[Unreleased]` entries in `CHANGELOG.md` to a new
+   `## [X.Y.Z] - YYYY-MM-DD` section (and update the links at the bottom),
+   set the version in `Cargo.toml` (`[workspace.package] version`), and merge
+   to `main`. The GitHub Release text is taken from that changelog section.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`
 3. The *Release* workflow builds Linux, macOS and Windows, builds the Windows
    installer (`arbol-vX.Y.Z-windows-x64-setup.exe`, Inno Setup), signs the
