@@ -175,6 +175,20 @@ jobs:
     needs: [build, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            index($0, "## [" v "]") == 1 { f = 1; next }
+            f && /^## \[/ { exit }
+            f && /^\[[^]]*\]: / { exit }
+            f' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          if [ -s notes.md ]; then
+            echo "NOTES=--notes-file notes.md" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No CHANGELOG.md section for $GITHUB_REF_NAME, using generated notes"
+            echo "NOTES=--generate-notes" >> "$GITHUB_ENV"
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -190,4 +204,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Arbol $GITHUB_REF_NAME" \
-            --generate-notes
+            $NOTES
