@@ -9,6 +9,15 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 
 ## [Unreleased]
 
+### Fixed
+- The desktop app did not open on Windows machines without an OpenGL 2 driver (virtual
+  machines, Azure Virtual Desktop, remote desktop sessions). On Windows it now draws with
+  Direct3D 12 (wgpu), which falls back to the built-in software driver, and tries OpenGL
+  if that fails; elsewhere it tries OpenGL first, then wgpu. `ARBOL_RENDERER` (`wgpu`,
+  `glow` or a list such as `wgpu,glow`) overrides the order.
+- If the window still cannot be opened, or the app crashes, a message box now says why
+  instead of the app closing silently.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
