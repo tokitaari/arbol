@@ -59,9 +59,61 @@ impl Theme {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() {
+    // Release builds on Windows have no console, so a panic would vanish
+    // without a trace: show it in a message box instead.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        show_error(&format!("Arbol crashed:\n\n{info}"));
+    }));
+
     let start = std::env::args_os().nth(1).map(PathBuf::from);
+    let mut errors = Vec::new();
+    for renderer in renderers() {
+        match run(renderer, start.clone()) {
+            Ok(()) => return,
+            Err(e) => errors.push(format!("{renderer:?}: {e}")),
+        }
+    }
+    let message = format!(
+        "Arbol could not open its window. This usually means the graphics \
+         driver supports neither Direct3D 12 nor OpenGL 2.\n\n{}\n\n\
+         The command line tool (arbol) works without graphics.",
+        errors.join("\n")
+    );
+    eprintln!("{message}");
+    show_error(&message);
+    std::process::exit(1);
+}
+
+/// Renderers to try, in order. Windows starts with wgpu (Direct3D 12, which
+/// falls back to the software WARP driver on virtual machines and remote
+/// desktops without OpenGL); elsewhere OpenGL comes first. `ARBOL_RENDERER`
+/// sets the order, e.g. `glow` or `wgpu,glow`.
+fn renderers() -> Vec<eframe::Renderer> {
+    use eframe::Renderer::{Glow, Wgpu};
+    let chosen: Vec<_> = std::env::var("ARBOL_RENDERER")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|name| match name.trim() {
+            "wgpu" => Some(Wgpu),
+            "glow" => Some(Glow),
+            _ => None,
+        })
+        .collect();
+    if !chosen.is_empty() {
+        chosen
+    } else if cfg!(windows) {
+        vec![Wgpu, Glow]
+    } else {
+        vec![Glow, Wgpu]
+    }
+}
+
+fn run(renderer: eframe::Renderer, start: Option<PathBuf>) -> eframe::Result {
     let options = eframe::NativeOptions {
+        renderer,
         viewport: egui::ViewportBuilder::default()
             .with_title("Arbol")
             .with_inner_size([1000.0, 680.0])
@@ -84,6 +136,15 @@ fn main() -> eframe::Result {
             Ok(Box::new(ArbolApp::new(&cc.egui_ctx, start, settings)))
         }),
     )
+}
+
+fn show_error(message: &str) {
+    let _ = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Arbol")
+        .set_description(message)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
 }
 
 struct RunningScan {
