@@ -14,3 +14,6 @@ path = "src/main.rs"
 [dependencies]
 arbol-core = { path = "../arbol-core" }
 clap = { version = "4.6", features = ["derive"] }
+
+[build-dependencies]
+winresource = "0.1"
