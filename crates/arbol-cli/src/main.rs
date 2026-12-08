@@ -67,6 +67,7 @@ fn main() -> ExitCode {
         } else {
             ScanMethod::Auto
         },
+        ..ScanOptions::default()
     });
 
     let started = Instant::now();

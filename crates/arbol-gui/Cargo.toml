@@ -13,7 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 arbol-core = { path = "../arbol-core" }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "accesskit"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "accesskit", "persistence"] }
+serde = { version = "1", features = ["derive"] }
 egui_extras = "0.38"
 rfd = "0.18"
 trash = "5.4"

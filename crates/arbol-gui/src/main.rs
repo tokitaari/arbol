@@ -15,7 +15,49 @@ use arbol_core::{format_size, Node, Progress, ScanOptions, Scanner};
 use eframe::egui::{self, Align, Color32, Layout, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
-use model::{node_at, own_files, remove_at, sort_tree, visible_rows, Row, RowKind, SortKey};
+use model::{
+    node_at, own_files, remove_at, remove_file_at, sort_tree, visible_rows, Row, RowKind, SortKey,
+};
+
+const REPO_URL: &str = "https://github.com/tokitaari/arbol";
+
+/// Preferences kept between runs.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Settings {
+    /// List individual files in each folder (takes effect on the next scan).
+    show_files: bool,
+    /// Show size on disk instead of file size.
+    on_disk: bool,
+    theme: Theme,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            show_files: true,
+            on_disk: false,
+            theme: Theme::System,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    fn apply(self, ctx: &egui::Context) {
+        ctx.set_theme(match self {
+            Theme::System => egui::ThemePreference::System,
+            Theme::Light => egui::ThemePreference::Light,
+            Theme::Dark => egui::ThemePreference::Dark,
+        });
+    }
+}
 
 fn main() -> eframe::Result {
     let start = std::env::args_os().nth(1).map(PathBuf::from);
@@ -34,7 +76,13 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Arbol",
         options,
-        Box::new(move |cc| Ok(Box::new(ArbolApp::new(&cc.egui_ctx, start)))),
+        Box::new(move |cc| {
+            let settings: Settings = cc
+                .storage
+                .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
+                .unwrap_or_default();
+            Ok(Box::new(ArbolApp::new(&cc.egui_ctx, start, settings)))
+        }),
     )
 }
 
@@ -62,13 +110,16 @@ struct ArbolApp {
     expanded: HashSet<PathBuf>,
     selected: Option<PathBuf>,
     sort: SortKey,
-    on_disk: bool,
+    settings: Settings,
+    show_settings: bool,
+    show_about: bool,
     message: Option<String>,
-    confirm_delete: Option<(Vec<usize>, PathBuf)>,
+    confirm_delete: Option<Row>,
 }
 
 impl ArbolApp {
-    fn new(ctx: &egui::Context, start: Option<PathBuf>) -> Self {
+    fn new(ctx: &egui::Context, start: Option<PathBuf>, settings: Settings) -> Self {
+        settings.theme.apply(ctx);
         let drives = list_drives();
         let mut app = ArbolApp {
             target: drives.first().cloned().unwrap_or_else(|| "/".into()),
@@ -78,7 +129,9 @@ impl ArbolApp {
             expanded: HashSet::new(),
             selected: None,
             sort: SortKey::Size,
-            on_disk: false,
+            settings,
+            show_settings: false,
+            show_about: false,
             message: None,
             confirm_delete: None,
         };
@@ -91,7 +144,10 @@ impl ArbolApp {
 
     fn start_scan(&mut self, ctx: &egui::Context) {
         let root = PathBuf::from(self.target.trim());
-        let scanner = Scanner::new(ScanOptions::default());
+        let scanner = Scanner::new(ScanOptions {
+            keep_files: self.settings.show_files,
+            ..ScanOptions::default()
+        });
         let progress = scanner.progress();
         let (tx, rx) = mpsc::channel();
         let worker = scanner.clone();
@@ -186,7 +242,7 @@ impl ArbolApp {
                 self.start_scan(ui.ctx());
             }
             ui.separator();
-            ui.checkbox(&mut self.on_disk, "Size on disk")
+            ui.checkbox(&mut self.settings.on_disk, "Size on disk")
                 .on_hover_text("Show the space used on disk instead of the file sizes");
         });
     }
@@ -198,7 +254,7 @@ impl ArbolApp {
                 ui.separator();
             }
             if let Some(d) = &self.done {
-                let size = if self.on_disk {
+                let size = if self.settings.on_disk {
                     d.tree.allocated
                 } else {
                     d.tree.size
@@ -257,7 +313,7 @@ impl ArbolApp {
             return;
         };
         let rows = visible_rows(&done.tree, &done.root, &self.expanded);
-        let on_disk = self.on_disk;
+        let on_disk = self.settings.on_disk;
         let mut toggle: Option<PathBuf> = None;
         let mut select: Option<PathBuf> = None;
         let mut new_sort: Option<SortKey> = None;
@@ -307,9 +363,9 @@ impl ArbolApp {
                     let Some(node) = node_at(&done.tree, &r.index) else {
                         return;
                     };
-                    // A folder's share of its parent; the root and a Files row
-                    // are measured against the folder itself.
-                    let parent_size = if r.index.is_empty() || r.kind == RowKind::Files {
+                    // A folder's share of its parent folder. The root, and file
+                    // rows, are measured against the folder that holds them.
+                    let parent_size = if r.kind != RowKind::Folder || r.index.is_empty() {
                         size_of(node)
                     } else {
                         node_at(&done.tree, &r.index[..r.index.len() - 1])
@@ -330,6 +386,18 @@ impl ArbolApp {
                             };
                             (name, size_of(node), node.files, Some(node.dirs), true)
                         }
+                        RowKind::File(i) => {
+                            let Some(f) = node.file_list.get(i) else {
+                                return;
+                            };
+                            (
+                                f.name.clone(),
+                                if on_disk { f.allocated } else { f.size },
+                                1,
+                                None,
+                                false,
+                            )
+                        }
                         RowKind::Files => {
                             let (size, allocated, count) = own_files(node);
                             let label = if count == 1 { "file" } else { "files" };
@@ -343,9 +411,7 @@ impl ArbolApp {
                         }
                     };
                     let is_open = self.expanded.contains(&r.path) && r.kind == RowKind::Folder;
-                    row.set_selected(
-                        r.kind == RowKind::Folder && self.selected.as_ref() == Some(&r.path),
-                    );
+                    row.set_selected(self.selected.as_ref() == Some(&r.path));
 
                     row.col(|ui| {
                         ui.add_space(r.depth as f32 * 16.0);
@@ -364,10 +430,12 @@ impl ArbolApp {
                         } else {
                             ui.add_space(16.0 + ui.spacing().item_spacing.x);
                         }
-                        let text = if r.kind == RowKind::Files {
-                            RichText::new(name).italics().weak()
-                        } else {
-                            RichText::new(name)
+                        // Folders stand out; files are plain; the "[N files]"
+                        // summary row is dimmed.
+                        let text = match r.kind {
+                            RowKind::Folder => RichText::new(name).strong(),
+                            RowKind::File(_) => RichText::new(name),
+                            RowKind::Files => RichText::new(name).italics().weak(),
                         };
                         ui.add(egui::Label::new(text).truncate().selectable(false));
                     });
@@ -390,7 +458,9 @@ impl ArbolApp {
                     });
                     row.col(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.monospace(files.to_string());
+                            if r.kind == RowKind::Folder || r.kind == RowKind::Files {
+                                ui.monospace(files.to_string());
+                            }
                         });
                     });
                     row.col(|ui| {
@@ -400,11 +470,12 @@ impl ArbolApp {
                     });
 
                     let response = row.response();
-                    if r.kind == RowKind::Folder {
+                    let is_folder = r.kind == RowKind::Folder;
+                    if is_folder || matches!(r.kind, RowKind::File(_)) {
                         if response.clicked() {
                             select = Some(r.path.clone());
                         }
-                        if response.double_clicked() {
+                        if is_folder && response.double_clicked() {
                             toggle = Some(r.path.clone());
                         }
                         response.context_menu(|ui| {
@@ -420,7 +491,7 @@ impl ArbolApp {
                                 action = Some((Action::CopyPath, r.clone()));
                                 ui.close();
                             }
-                            if ui.button("Scan this folder").clicked() {
+                            if is_folder && ui.button("Scan this folder").clicked() {
                                 action = Some((Action::Rescan, r.clone()));
                                 ui.close();
                             }
@@ -474,7 +545,7 @@ impl ArbolApp {
                 Ok(())
             }
             Action::Delete => {
-                self.confirm_delete = Some((row.index.clone(), row.path.clone()));
+                self.confirm_delete = Some(row.clone());
                 Ok(())
             }
         };
@@ -484,24 +555,36 @@ impl ArbolApp {
     }
 
     fn delete_dialog(&mut self, ctx: &egui::Context) {
-        let Some((index, path)) = self.confirm_delete.clone() else {
+        let Some(row) = self.confirm_delete.clone() else {
             return;
         };
+        let is_file = matches!(row.kind, RowKind::File(_));
         let size = self
             .done
             .as_ref()
-            .and_then(|d| node_at(&d.tree, &index))
-            .map(|n| {
-                let noun = if n.files == 1 { "file" } else { "files" };
-                format!("{} in {} {noun}", format_size(n.size), n.files)
+            .and_then(|d| node_at(&d.tree, &row.index))
+            .map(|n| match row.kind {
+                RowKind::File(i) => n
+                    .file_list
+                    .get(i)
+                    .map(|f| format_size(f.size))
+                    .unwrap_or_default(),
+                _ => {
+                    let noun = if n.files == 1 { "file" } else { "files" };
+                    format!("{} in {} {noun}", format_size(n.size), n.files)
+                }
             })
             .unwrap_or_default();
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
             ui.set_width(420.0);
-            ui.heading("Delete this folder?");
+            ui.heading(if is_file {
+                "Delete this file?"
+            } else {
+                "Delete this folder?"
+            });
             ui.add_space(4.0);
-            ui.label(RichText::new(path.display().to_string()).monospace());
+            ui.label(RichText::new(row.path.display().to_string()).monospace());
             ui.label(size);
             ui.add_space(4.0);
             ui.label("It will be moved to the Recycle Bin (Trash).");
@@ -514,18 +597,25 @@ impl ArbolApp {
                     .button(RichText::new("Delete").color(Color32::from_rgb(200, 60, 60)))
                     .clicked()
                 {
-                    match trash::delete(&path) {
+                    match trash::delete(&row.path) {
                         Ok(()) => {
                             if let Some(done) = &mut self.done {
-                                remove_at(&mut done.tree, &index);
+                                match row.kind {
+                                    RowKind::File(i) => {
+                                        remove_file_at(&mut done.tree, &row.index, i);
+                                    }
+                                    _ => {
+                                        remove_at(&mut done.tree, &row.index);
+                                    }
+                                }
                             }
                             self.selected = None;
                             self.message =
-                                Some(format!("Moved {} to the Recycle Bin.", path.display()));
+                                Some(format!("Moved {} to the Recycle Bin.", row.path.display()));
                         }
                         Err(err) => {
                             self.message =
-                                Some(format!("Could not delete {}: {err}", path.display()));
+                                Some(format!("Could not delete {}: {err}", row.path.display()));
                         }
                     }
                     close = true;
@@ -535,6 +625,149 @@ impl ArbolApp {
         if close || modal.should_close() {
             self.confirm_delete = None;
         }
+    }
+
+    fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                let idle = self.scan.is_none();
+                if ui
+                    .add_enabled(
+                        idle && !self.target.trim().is_empty(),
+                        egui::Button::new("Scan"),
+                    )
+                    .clicked()
+                {
+                    self.start_scan(ui.ctx());
+                }
+                if ui
+                    .add_enabled(idle, egui::Button::new("Choose folder…"))
+                    .clicked()
+                {
+                    if let Some(dir) = rfd::FileDialog::new()
+                        .set_directory(&self.target)
+                        .pick_folder()
+                    {
+                        self.target = dir.display().to_string();
+                        self.start_scan(ui.ctx());
+                    }
+                }
+                ui.separator();
+                if ui.button("Exit").clicked() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("View", |ui| {
+                ui.checkbox(&mut self.settings.on_disk, "Size on disk");
+                ui.checkbox(&mut self.settings.show_files, "Show files")
+                    .on_hover_text("List individual files in folders (applies on the next scan)");
+                ui.separator();
+                if ui.button("Expand all").clicked() {
+                    if let Some(done) = &self.done {
+                        expand_all(&done.tree, &done.root, &mut self.expanded);
+                    }
+                }
+                if ui.button("Collapse all").clicked() {
+                    self.expanded.clear();
+                    if let Some(done) = &self.done {
+                        self.expanded.insert(done.root.clone());
+                    }
+                }
+                ui.separator();
+                if ui.button("Settings…").clicked() {
+                    self.show_settings = true;
+                }
+            });
+            ui.menu_button("Help", |ui| {
+                if ui.button("Arbol on GitHub").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(REPO_URL));
+                }
+                if ui.button("About Arbol").clicked() {
+                    self.show_about = true;
+                }
+            });
+        });
+    }
+
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_settings;
+        egui::Window::new("Settings")
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                egui::Grid::new("settings-grid")
+                    .num_columns(2)
+                    .spacing([16.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label("Show files");
+                        ui.checkbox(&mut self.settings.show_files, "List files inside folders")
+                            .on_hover_text(
+                                "Applies on the next scan. Uses about 100 bytes of memory per file.",
+                            );
+                        ui.end_row();
+
+                        ui.label("Sizes");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut self.settings.on_disk, false, "File size");
+                            ui.radio_value(&mut self.settings.on_disk, true, "Size on disk");
+                        });
+                        ui.end_row();
+
+                        ui.label("Theme");
+                        let before = self.settings.theme;
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut self.settings.theme, Theme::System, "System");
+                            ui.radio_value(&mut self.settings.theme, Theme::Light, "Light");
+                            ui.radio_value(&mut self.settings.theme, Theme::Dark, "Dark");
+                        });
+                        if self.settings.theme != before {
+                            self.settings.theme.apply(ui.ctx());
+                        }
+                        ui.end_row();
+                    });
+                ui.add_space(8.0);
+                if ui.button("Reset to defaults").clicked() {
+                    self.settings = Settings::default();
+                    self.settings.theme.apply(ui.ctx());
+                }
+            });
+        self.show_settings = open;
+    }
+
+    fn about_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_about;
+        egui::Window::new("About Arbol")
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.heading(RichText::new("Arbol").strong().size(24.0));
+                    ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                    ui.add_space(6.0);
+                    ui.label("See which folders and files take up the most space.");
+                    ui.add_space(6.0);
+                    ui.hyperlink_to("github.com/tokitaari/arbol", REPO_URL);
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Free software under the GNU GPL v3 or later.")
+                            .small()
+                            .weak(),
+                    );
+                });
+            });
+        self.show_about = open;
+    }
+}
+
+/// Add every folder in the tree to the expanded set.
+fn expand_all(node: &Node, path: &std::path::Path, expanded: &mut HashSet<PathBuf>) {
+    expanded.insert(path.to_path_buf());
+    for child in &node.children {
+        expand_all(child, &path.join(&child.name), expanded);
     }
 }
 
@@ -551,6 +784,7 @@ impl eframe::App for ArbolApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_scan();
         egui::Panel::top("toolbar").show(ui, |ui| {
+            self.menu_bar(ui);
             ui.add_space(4.0);
             self.toolbar(ui);
             ui.add_space(4.0);
@@ -569,6 +803,12 @@ impl eframe::App for ArbolApp {
         });
         let ctx = ui.ctx().clone();
         self.delete_dialog(&ctx);
+        self.settings_window(&ctx);
+        self.about_window(&ctx);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 }
 

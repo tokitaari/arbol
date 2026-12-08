@@ -13,8 +13,27 @@ pub enum Metric {
     Allocated,
 }
 
-/// One folder in the scanned tree. Files are not stored individually; their
-/// sizes are added to the folder that contains them.
+/// A file directly inside a folder (only kept with
+/// [`ScanOptions::keep_files`](crate::ScanOptions::keep_files)).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileEntry {
+    pub name: String,
+    pub size: u64,
+    pub allocated: u64,
+}
+
+impl FileEntry {
+    pub fn metric(&self, metric: Metric) -> u64 {
+        match metric {
+            Metric::Size => self.size,
+            Metric::Allocated => self.allocated,
+        }
+    }
+}
+
+/// One folder in the scanned tree. File sizes are added to the folder that
+/// contains them; the files themselves are listed in `file_list` only when
+/// the scan was asked to keep them.
 #[derive(Debug, Clone, Default)]
 pub struct Node {
     /// Folder name (for the root: the path that was scanned).
@@ -31,6 +50,9 @@ pub struct Node {
     pub error: bool,
     /// Sub-folders, sorted from largest to smallest by `size`.
     pub children: Vec<Node>,
+    /// Files directly in this folder, largest first. Empty unless the scan
+    /// kept files.
+    pub file_list: Vec<FileEntry>,
 }
 
 impl Node {
@@ -44,6 +66,11 @@ impl Node {
     /// Sort children (recursively) from largest to smallest; ties by name.
     pub fn sort_by(&mut self, metric: Metric) {
         self.children.sort_unstable_by(|a, b| {
+            b.metric(metric)
+                .cmp(&a.metric(metric))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        self.file_list.sort_unstable_by(|a, b| {
             b.metric(metric)
                 .cmp(&a.metric(metric))
                 .then_with(|| a.name.cmp(&b.name))
