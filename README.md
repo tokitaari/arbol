@@ -76,6 +76,26 @@ cargo test
 Every push also builds Windows, Linux and macOS binaries in GitHub Actions
 (see the run's *Artifacts*).
 
+## Download
+
+Ready-made builds for Windows, Linux and macOS (Intel and Apple Silicon) are
+on the [Releases page](https://github.com/tokitaari/arbol/releases). Unzip
+and run `arbol-gui` (desktop app) or `arbol` (command line). The builds are
+not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the
+first time (Windows: *More info → Run anyway*; macOS: right-click → *Open*).
+
+## Making a release
+
+1. Set the new version in `Cargo.toml` (`[workspace.package] version`) and
+   merge that to `main`.
+2. Tag it and push the tag:
+   ```sh
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+3. The *Release* workflow builds every platform and publishes a GitHub
+   Release with the `.zip` / `.tar.gz` downloads and `SHA256SUMS.txt`.
+
 ## Layout
 
 - `crates/arbol-core`: the scanner library (parallel walk, folder tree, ranking, live progress, cancel).
