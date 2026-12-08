@@ -16,5 +16,5 @@ mod ntfs;
 mod scan;
 
 pub use format::format_size;
-pub use node::{Metric, Node};
+pub use node::{FileEntry, Metric, Node};
 pub use scan::{Progress, ProgressSnapshot, ScanMethod, ScanOptions, Scanner};

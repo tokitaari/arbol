@@ -130,3 +130,25 @@ fn fast_scan_matches_walk_on_real_drive() {
     assert_eq!(tree.dirs, walked.dirs);
     assert_eq!(child(&tree, "x").size, 123_456 + 7_890);
 }
+
+#[test]
+fn keeps_files_from_mft_when_asked() {
+    let scanner = Scanner::new(ScanOptions {
+        keep_files: true,
+        ..ScanOptions::default()
+    });
+    let tree = scanner.scan_ntfs(&mut fixture(), "X:\\").unwrap();
+    let big = child(&tree, "big");
+    let names: Vec<_> = big.file_list.iter().map(|f| f.name.as_str()).collect();
+    // Largest first: the 10 MiB sparse file, then a.bin.
+    assert_eq!(names, ["sparse.bin", "a.bin"]);
+    assert!(big.file_list[0].allocated < 1024 * 1024);
+    assert_eq!(child(big, "nested").file_list.len(), 301);
+    // The hard link shows up once, under one of its names only.
+    assert!(child(&tree, "deep").file_list.is_empty());
+    assert!(tree
+        .file_list
+        .iter()
+        .any(|f| f.name == "top.txt" && f.size == 5));
+    assert!(tree.file_list.iter().any(|f| f.name == "$MFT"));
+}

@@ -1,7 +1,7 @@
 # arbol
 
 Directory tree with the total size of folders: scan a drive quickly and rank
-its folders from largest to smallest, like WizTree or TreeSize.
+its folders from largest to smallest.
 
 Windows first; Linux and macOS work too.
 
@@ -13,18 +13,22 @@ Windows first; Linux and macOS work too.
 ## Desktop app
 
 Run `arbol-gui` (or `arbol-gui.exe`), pick a drive or folder and press
-**Scan**. Folders are listed largest first. Click a column header to sort by
-name, size or file count, click the arrows or double-click a row to open a
-folder, and right-click a folder to:
+**Scan**. Folders are listed largest first, followed by the files in each
+folder. Click a column header to sort by name, size or file count, click the
+arrows or double-click a row to open a folder, and right-click a folder or
+file to:
 
 - open it or show it in Explorer / the file manager,
 - copy its path,
 - scan just that folder,
 - move it to the Recycle Bin (after a confirmation).
 
-`[N files]` rows are the files directly inside a folder. Tick **Size on disk**
-to see the space used on disk instead of file sizes. You can also start it
-with a path: `arbol-gui D:\`.
+The **View** menu switches between file size and **size on disk**, expands or
+collapses everything, and turns the file list off (then each folder shows a
+`[N files]` summary row instead, which saves memory on very large drives).
+**View → Settings** also picks a light, dark or system theme; settings are
+remembered. **Help → About** shows the version. You can also start it with a
+path: `arbol-gui D:\`.
 
 On Windows, if Arbol isn't running as administrator, the status bar offers
 **Restart as administrator** for the fast NTFS scan.
@@ -60,7 +64,7 @@ Example:
 ```
 
 On Windows, run it from an **administrator terminal**: Arbol then reads the
-NTFS Master File Table directly (like WizTree), which scans a whole drive in
+NTFS Master File Table directly, which scans a whole drive in
 seconds and includes folders that are normally access-denied. Without admin
 rights, or on other filesystems, it falls back to listing folders one by one.
 

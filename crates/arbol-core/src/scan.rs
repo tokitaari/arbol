@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use rayon::prelude::*;
 
-use crate::node::{Metric, Node};
+use crate::node::{FileEntry, Metric, Node};
 use crate::ntfs;
 
 /// How to read the folder tree.
@@ -36,6 +36,9 @@ pub struct ScanOptions {
     pub threads: usize,
     /// Fast NTFS scan or folder walk.
     pub method: ScanMethod,
+    /// Also list every file (name and size) in [`Node::file_list`]. Uses
+    /// more memory: roughly 100 bytes per file.
+    pub keep_files: bool,
 }
 
 /// Live counters, updated while a scan runs. Safe to read from another
@@ -92,6 +95,7 @@ pub struct Scanner {
 
 struct Ctx<'a> {
     progress: &'a Progress,
+    keep_files: bool,
     cancel: &'a AtomicBool,
     /// Device of the root, when `one_file_system` is set.
     root_dev: Option<u64>,
@@ -129,7 +133,7 @@ impl Scanner {
     /// can (Windows, NTFS, administrator) and walks the folders otherwise.
     /// A fast scan reads the whole volume even for a sub-folder, so progress
     /// counts the whole drive. It also counts NTFS system files ($MFT, ...)
-    /// at the drive root, like WizTree does.
+    /// at the drive root.
     /// `root` itself may be a symlink or junction (it is resolved, like
     /// `du -H`); links found inside the tree are never followed.
     /// Fails only if `root` itself is not a readable directory; errors deeper
@@ -156,7 +160,13 @@ impl Scanner {
         volume: &mut R,
         root_name: &str,
     ) -> io::Result<Node> {
-        let tree = ntfs::scan_volume(volume, root_name, &self.progress, &self.cancel)?;
+        let tree = ntfs::scan_volume(
+            volume,
+            root_name,
+            self.options.keep_files,
+            &self.progress,
+            &self.cancel,
+        )?;
         self.progress.fast.store(true, Ordering::Relaxed);
         Ok(tree)
     }
@@ -228,6 +238,7 @@ impl Scanner {
         let ctx = Ctx {
             progress: &self.progress,
             cancel: &self.cancel,
+            keep_files: self.options.keep_files,
             root_dev: if self.options.one_file_system {
                 device_of(&meta)
             } else {
@@ -309,6 +320,13 @@ fn scan_dir(path: &Path, ctx: &Ctx) -> Node {
         files += 1;
         bytes += meta.len();
         allocated += allocated_size(&meta);
+        if ctx.keep_files {
+            node.file_list.push(FileEntry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                size: meta.len(),
+                allocated: allocated_size(&meta),
+            });
+        }
     }
 
     ctx.progress.files.fetch_add(files, Ordering::Relaxed);

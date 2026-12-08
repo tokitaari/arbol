@@ -105,3 +105,26 @@ fn cancel_returns_partial_tree() {
     assert_eq!(tree.files, 0);
     assert!(scanner.is_cancelled());
 }
+
+#[test]
+fn keeps_files_when_asked() {
+    let dir = sample();
+    let tree = Scanner::new(ScanOptions {
+        method: ScanMethod::Walk,
+        keep_files: true,
+        ..ScanOptions::default()
+    })
+    .scan(dir.path())
+    .unwrap();
+    let names: Vec<_> = tree.file_list.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["top.txt"]);
+    assert_eq!(tree.file_list[0].size, 10);
+    let big = &tree.children[0];
+    assert_eq!(big.file_list.len(), 1);
+    assert_eq!(big.file_list[0].name, "a.bin");
+    assert_eq!(big.children[0].file_list[0].size, 3000);
+
+    // Off by default.
+    let tree = walker().scan(dir.path()).unwrap();
+    assert!(tree.file_list.is_empty());
+}

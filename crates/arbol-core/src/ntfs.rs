@@ -1,7 +1,7 @@
 //! Fast scan of an NTFS volume by reading its Master File Table ($MFT)
-//! directly, the technique WizTree uses. Instead of listing every folder, we
-//! read the MFT sequentially in large chunks and rebuild the folder tree from
-//! each record's parent reference.
+//! directly. Instead of listing every folder, we read the MFT sequentially
+//! in large chunks and rebuild the folder tree from each record's parent
+//! reference.
 //!
 //! The parser works on any `Read + Seek` source, so it is tested on Linux
 //! against an NTFS image. On Windows the source is the raw volume
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::node::{Metric, Node};
+use crate::node::{FileEntry, Metric, Node};
 use crate::scan::Progress;
 
 /// MFT record number of the root folder.
@@ -297,6 +297,7 @@ struct Entry {
 pub fn scan_volume<R: Read + Seek>(
     volume: &mut R,
     root_name: &str,
+    keep_files: bool,
     progress: &Progress,
     cancel: &AtomicBool,
 ) -> io::Result<Node> {
@@ -395,10 +396,10 @@ pub fn scan_volume<R: Read + Seek>(
         }
     }
 
-    Ok(build_tree(entries, root_name, progress))
+    Ok(build_tree(entries, root_name, keep_files, progress))
 }
 
-fn build_tree(entries: Vec<Entry>, root_name: &str, progress: &Progress) -> Node {
+fn build_tree(entries: Vec<Entry>, root_name: &str, keep_files: bool, progress: &Progress) -> Node {
     let root = ROOT_RECORD as usize;
     // children[i] = folder records whose parent is i.
     let mut child_dirs: HashMap<usize, Vec<usize>> = HashMap::new();
@@ -431,6 +432,13 @@ fn build_tree(entries: Vec<Entry>, root_name: &str, progress: &Progress) -> Node
                 child_dirs.entry(p).or_default().push(i);
             }
         } else if let Some(Some(parent)) = nodes.get_mut(p) {
+            if keep_files {
+                parent.file_list.push(FileEntry {
+                    name: e.name.as_ref().map(|(_, n)| n.clone()).unwrap_or_default(),
+                    size: e.size,
+                    allocated: e.allocated,
+                });
+            }
             parent.files += 1;
             parent.size += e.size;
             parent.allocated += e.allocated;
