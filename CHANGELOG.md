@@ -9,6 +9,8 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
 ### Fixed
 - The desktop app did not open on Windows machines without an OpenGL 2 driver (virtual
   machines, Azure Virtual Desktop, remote desktop sessions). On Windows it now draws with
@@ -76,6 +78,7 @@ The release workflow uses the section of a version as the text of its GitHub Rel
   Linux x64 and macOS (Apple Silicon and Intel) on a `v*` tag and publishes a GitHub Release
   with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/tokitaari/arbol/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tokitaari/arbol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tokitaari/arbol/releases/tag/v0.1.0
