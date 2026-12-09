@@ -9,6 +9,12 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 
 ## [Unreleased]
 
+### Changed
+- Microsoft Store version: hides *Restart as administrator* when its package doesn't
+  declare `allowElevation` (the Store rarely approves it), so it no longer offers a
+  button that can't work. The release workflow now builds the Store package without
+  `allowElevation` unless the variable `STORE_ALLOW_ELEVATION` is `true`.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed
