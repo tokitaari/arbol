@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "arbol-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "arbol-core",
  "clap",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "arbol-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "flate2",
  "rayon",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "arbol-gui"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "arbol-core",
  "eframe",
