@@ -43,7 +43,7 @@ impl Default for Settings {
             show_files: true,
             on_disk: false,
             theme: Theme::System,
-            look: Look::Classic,
+            look: Look::Fluent,
         }
     }
 }
