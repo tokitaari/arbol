@@ -9,13 +9,14 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-09
+
 ### Added
 - New looks for the desktop app, inspired by Windows 11's Fluent design: Fluent, Canopy,
   Compact, Contrast and Catppuccin (Latte in light mode, Mocha in dark), each in light
-  and dark. Fluent is the new default; the original
-  look stays available as Classic (View > Settings > Look). The new looks use the system
-  font (Segoe UI on Windows), hide the Files and Folders columns in narrow windows, and
-  show thousands separators.
+  and dark. Fluent is the new default; the original look stays available as Classic
+  (View > Settings > Look). The new looks use the system font (Segoe UI on Windows),
+  hide the Files and Folders columns in narrow windows, and show thousands separators.
 - A theme gallery with light and dark screenshots of every look: `docs/themes.md`.
 
 ### Fixed
@@ -98,7 +99,8 @@ The release workflow uses the section of a version as the text of its GitHub Rel
   Linux x64 and macOS (Apple Silicon and Intel) on a `v*` tag and publishes a GitHub Release
   with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/tokitaari/arbol/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/tokitaari/arbol/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/tokitaari/arbol/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tokitaari/arbol/compare/v0.1.0...v0.2.0
