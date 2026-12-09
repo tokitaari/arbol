@@ -1,7 +1,9 @@
 // No console window behind the app in Windows release builds.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod look;
 mod model;
+mod modern;
 
 use std::collections::HashSet;
 use std::io;
@@ -15,6 +17,7 @@ use arbol_core::{format_size, Node, Progress, ScanOptions, Scanner};
 use eframe::egui::{self, Align, Color32, Layout, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
+use look::Look;
 use model::{
     node_at, own_files, remove_at, remove_file_at, sort_tree, visible_rows, Row, RowKind, SortKey,
 };
@@ -30,6 +33,8 @@ struct Settings {
     /// Show size on disk instead of file size.
     on_disk: bool,
     theme: Theme,
+    /// How the app looks.
+    look: Look,
 }
 
 impl Default for Settings {
@@ -38,6 +43,7 @@ impl Default for Settings {
             show_files: true,
             on_disk: false,
             theme: Theme::System,
+            look: Look::Classic,
         }
     }
 }
@@ -181,6 +187,7 @@ struct ArbolApp {
 impl ArbolApp {
     fn new(ctx: &egui::Context, start: Option<PathBuf>, settings: Settings) -> Self {
         settings.theme.apply(ctx);
+        settings.look.apply(ctx);
         let drives = list_drives();
         let mut app = ArbolApp {
             target: drives.first().cloned().unwrap_or_else(|| "/".into()),
@@ -380,7 +387,6 @@ impl ArbolApp {
         let mut new_sort: Option<SortKey> = None;
         let mut action: Option<(Action, Row)> = None;
 
-        let size_of = |n: &Node| if on_disk { n.allocated } else { n.size };
         let size_key = if on_disk {
             SortKey::Allocated
         } else {
@@ -392,7 +398,12 @@ impl ArbolApp {
             .resizable(true)
             .sense(Sense::click())
             .cell_layout(Layout::left_to_right(Align::Center))
-            .column(Column::remainder().at_least(240.0).clip(true))
+            .column(
+                Column::remainder()
+                    .at_least(240.0)
+                    .clip(true)
+                    .resizable(false),
+            )
             .column(Column::initial(90.0).at_least(70.0))
             .column(Column::initial(140.0).at_least(80.0))
             .column(Column::initial(80.0).at_least(60.0))
@@ -421,55 +432,17 @@ impl ArbolApp {
             .body(|body| {
                 body.rows(20.0, rows.len(), |mut row| {
                     let r = &rows[row.index()];
-                    let Some(node) = node_at(&done.tree, &r.index) else {
+                    let Some(RowInfo {
+                        node,
+                        name,
+                        size,
+                        parent_size,
+                        files,
+                        folders,
+                        expandable,
+                    }) = row_info(done, r, on_disk)
+                    else {
                         return;
-                    };
-                    // A folder's share of its parent folder. The root, and file
-                    // rows, are measured against the folder that holds them.
-                    let parent_size = if r.kind != RowKind::Folder || r.index.is_empty() {
-                        size_of(node)
-                    } else {
-                        node_at(&done.tree, &r.index[..r.index.len() - 1])
-                            .map(size_of)
-                            .unwrap_or(0)
-                    };
-                    let (name, size, files, folders, expandable) = match r.kind {
-                        RowKind::Folder => {
-                            let name = if r.index.is_empty() {
-                                done.root.display().to_string()
-                            } else {
-                                node.name.clone()
-                            };
-                            let name = if node.error {
-                                format!("{name}  (access denied)")
-                            } else {
-                                name
-                            };
-                            (name, size_of(node), node.files, Some(node.dirs), true)
-                        }
-                        RowKind::File(i) => {
-                            let Some(f) = node.file_list.get(i) else {
-                                return;
-                            };
-                            (
-                                f.name.clone(),
-                                if on_disk { f.allocated } else { f.size },
-                                1,
-                                None,
-                                false,
-                            )
-                        }
-                        RowKind::Files => {
-                            let (size, allocated, count) = own_files(node);
-                            let label = if count == 1 { "file" } else { "files" };
-                            (
-                                format!("[{count} {label}]"),
-                                if on_disk { allocated } else { size },
-                                count,
-                                None,
-                                false,
-                            )
-                        }
                     };
                     let is_open = self.expanded.contains(&r.path) && r.kind == RowKind::Folder;
                     row.set_selected(self.selected.as_ref() == Some(&r.path));
@@ -539,40 +512,23 @@ impl ArbolApp {
                         if is_folder && response.double_clicked() {
                             toggle = Some(r.path.clone());
                         }
-                        response.context_menu(|ui| {
-                            if ui.button("Open").clicked() {
-                                action = Some((Action::Open, r.clone()));
-                                ui.close();
-                            }
-                            if ui.button("Show in file manager").clicked() {
-                                action = Some((Action::Reveal, r.clone()));
-                                ui.close();
-                            }
-                            if ui.button("Copy path").clicked() {
-                                action = Some((Action::CopyPath, r.clone()));
-                                ui.close();
-                            }
-                            if is_folder && ui.button("Scan this folder").clicked() {
-                                action = Some((Action::Rescan, r.clone()));
-                                ui.close();
-                            }
-                            ui.separator();
-                            let can_delete = !r.index.is_empty();
-                            if ui
-                                .add_enabled(
-                                    can_delete,
-                                    egui::Button::new("Delete to Recycle Bin…"),
-                                )
-                                .clicked()
-                            {
-                                action = Some((Action::Delete, r.clone()));
-                                ui.close();
-                            }
-                        });
+                        response.context_menu(|ui| row_menu(ui, r, &mut action));
                     }
                 });
             });
 
+        self.after_table(ui.ctx(), toggle, select, new_sort, action);
+    }
+
+    /// Apply what the user did in the table this frame.
+    fn after_table(
+        &mut self,
+        ctx: &egui::Context,
+        toggle: Option<PathBuf>,
+        select: Option<PathBuf>,
+        new_sort: Option<SortKey>,
+        action: Option<(Action, Row)>,
+    ) {
         if let Some(path) = toggle {
             if !self.expanded.remove(&path) {
                 self.expanded.insert(path);
@@ -588,7 +544,7 @@ impl ArbolApp {
             }
         }
         if let Some((action, row)) = action {
-            self.run_action(ui.ctx(), action, row);
+            self.run_action(ctx, action, row);
         }
     }
 
@@ -787,11 +743,26 @@ impl ArbolApp {
                             self.settings.theme.apply(ui.ctx());
                         }
                         ui.end_row();
+
+                        ui.label("Look");
+                        let before = self.settings.look;
+                        egui::ComboBox::from_id_salt("look")
+                            .selected_text(self.settings.look.name())
+                            .show_ui(ui, |ui| {
+                                for look in Look::ALL {
+                                    ui.selectable_value(&mut self.settings.look, look, look.name());
+                                }
+                            });
+                        if self.settings.look != before {
+                            self.settings.look.apply(ui.ctx());
+                        }
+                        ui.end_row();
                     });
                 ui.add_space(8.0);
                 if ui.button("Reset to defaults").clicked() {
                     self.settings = Settings::default();
                     self.settings.theme.apply(ui.ctx());
+                    self.settings.look.apply(ui.ctx());
                 }
             });
         self.show_settings = open;
@@ -832,6 +803,108 @@ fn expand_all(node: &Node, path: &std::path::Path, expanded: &mut HashSet<PathBu
     }
 }
 
+/// What a table row shows.
+struct RowInfo<'a> {
+    /// The folder (or, for file rows, the folder holding the file).
+    node: &'a Node,
+    name: String,
+    size: u64,
+    /// Size of the folder this row is measured against for "% of parent".
+    parent_size: u64,
+    files: u64,
+    folders: Option<u64>,
+    expandable: bool,
+}
+
+fn row_info<'a>(done: &'a Finished, r: &Row, on_disk: bool) -> Option<RowInfo<'a>> {
+    let size_of = |n: &Node| if on_disk { n.allocated } else { n.size };
+    let node = node_at(&done.tree, &r.index)?;
+    // A folder's share of its parent folder. The root, and file rows, are
+    // measured against the folder that holds them.
+    let parent_size = if r.kind != RowKind::Folder || r.index.is_empty() {
+        size_of(node)
+    } else {
+        node_at(&done.tree, &r.index[..r.index.len() - 1])
+            .map(size_of)
+            .unwrap_or(0)
+    };
+    let (name, size, files, folders, expandable) = match r.kind {
+        RowKind::Folder => {
+            let name = if r.index.is_empty() {
+                done.root.display().to_string()
+            } else {
+                node.name.clone()
+            };
+            let name = if node.error {
+                format!("{name}  (access denied)")
+            } else {
+                name
+            };
+            (name, size_of(node), node.files, Some(node.dirs), true)
+        }
+        RowKind::File(i) => {
+            let f = node.file_list.get(i)?;
+            (
+                f.name.clone(),
+                if on_disk { f.allocated } else { f.size },
+                1,
+                None,
+                false,
+            )
+        }
+        RowKind::Files => {
+            let (size, allocated, count) = own_files(node);
+            let label = if count == 1 { "file" } else { "files" };
+            (
+                format!("[{count} {label}]"),
+                if on_disk { allocated } else { size },
+                count,
+                None,
+                false,
+            )
+        }
+    };
+    Some(RowInfo {
+        node,
+        name,
+        size,
+        parent_size,
+        files,
+        folders,
+        expandable,
+    })
+}
+
+/// The right-click menu of a folder or file row.
+fn row_menu(ui: &mut egui::Ui, r: &Row, action: &mut Option<(Action, Row)>) {
+    let is_folder = r.kind == RowKind::Folder;
+    if ui.button("Open").clicked() {
+        *action = Some((Action::Open, r.clone()));
+        ui.close();
+    }
+    if ui.button("Show in file manager").clicked() {
+        *action = Some((Action::Reveal, r.clone()));
+        ui.close();
+    }
+    if ui.button("Copy path").clicked() {
+        *action = Some((Action::CopyPath, r.clone()));
+        ui.close();
+    }
+    if is_folder && ui.button("Scan this folder").clicked() {
+        *action = Some((Action::Rescan, r.clone()));
+        ui.close();
+    }
+    ui.separator();
+    let can_delete = !r.index.is_empty();
+    if ui
+        .add_enabled(can_delete, egui::Button::new("Delete to Recycle Bin…"))
+        .clicked()
+    {
+        *action = Some((Action::Delete, r.clone()));
+        ui.close();
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Action {
     Open,
@@ -844,6 +917,14 @@ enum Action {
 impl eframe::App for ArbolApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_scan();
+        if self.settings.look != Look::Classic {
+            self.modern_ui(ui);
+            let ctx = ui.ctx().clone();
+            self.delete_dialog(&ctx);
+            self.settings_window(&ctx);
+            self.about_window(&ctx);
+            return;
+        }
         egui::Panel::top("toolbar").show(ui, |ui| {
             self.menu_bar(ui);
             ui.add_space(4.0);

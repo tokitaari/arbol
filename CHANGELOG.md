@@ -9,6 +9,15 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 
 ## [Unreleased]
 
+### Added
+- New looks for the desktop app, inspired by Windows 11's Fluent design: Fluent, Canopy
+  and Ledger, each in light and dark. The original look stays available as Classic
+  (View > Settings > Look). The new looks use the system font (Segoe UI on Windows),
+  hide the Files and Folders columns in narrow windows, and show thousands separators.
+
+### Fixed
+- The Name column now grows and shrinks with the window instead of keeping its first width.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed
