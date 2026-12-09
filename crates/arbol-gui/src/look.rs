@@ -17,20 +17,30 @@ pub enum Look {
     Fluent,
     /// Locations pane on the left, a large total, a calm green accent.
     Canopy,
-    /// Typography first: no cards or column lines, share bars drawn behind
-    /// the names, indigo accent.
-    Ledger,
+    /// Dense: smaller text and rows, the table edge to edge, teal accent.
+    /// For people who want to see many rows at once.
+    Compact,
+    /// High contrast: larger text, solid lines and thick share bars; black
+    /// and yellow in dark mode.
+    Contrast,
 }
 
 impl Look {
-    pub const ALL: [Look; 4] = [Look::Fluent, Look::Canopy, Look::Ledger, Look::Classic];
+    pub const ALL: [Look; 5] = [
+        Look::Fluent,
+        Look::Canopy,
+        Look::Compact,
+        Look::Contrast,
+        Look::Classic,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Look::Classic => "Classic",
             Look::Fluent => "Fluent",
             Look::Canopy => "Canopy",
-            Look::Ledger => "Ledger",
+            Look::Compact => "Compact",
+            Look::Contrast => "Contrast",
         }
     }
 
@@ -58,8 +68,37 @@ impl Look {
         match self {
             Look::Classic => 20.0,
             Look::Fluent | Look::Canopy => 32.0,
-            Look::Ledger => 34.0,
+            Look::Compact => 26.0,
+            Look::Contrast => 36.0,
         }
+    }
+
+    /// Size of body text.
+    pub fn text_size(self) -> f32 {
+        match self {
+            Look::Compact => 13.0,
+            Look::Contrast => 15.0,
+            _ => 14.0,
+        }
+    }
+
+    /// Height of buttons and text boxes.
+    pub fn control_height(self) -> f32 {
+        match self {
+            Look::Compact => 28.0,
+            Look::Contrast => 36.0,
+            _ => 32.0,
+        }
+    }
+
+    /// Content sits on a raised card (otherwise edge to edge).
+    pub fn card(self) -> bool {
+        matches!(self, Look::Fluent | Look::Canopy | Look::Contrast)
+    }
+
+    /// A large total above the table (otherwise the total is in the status bar).
+    pub fn big_total(self) -> bool {
+        matches!(self, Look::Canopy | Look::Contrast)
     }
 }
 
@@ -88,8 +127,6 @@ pub struct Palette {
     pub control_stroke: Color32,
     /// Empty part of a share bar.
     pub track: Color32,
-    /// Share bar behind names (Ledger).
-    pub tint: Color32,
     /// Info bar background.
     pub info: Color32,
     pub warn: Color32,
@@ -117,7 +154,6 @@ impl Palette {
                 control: rgb(0xFFFFFF),
                 control_stroke: rgb(0xD1D1D1),
                 track: rgb(0xE6E6E6),
-                tint: rgb(0xE8F0F9),
                 info: rgb(0xEAF2FB),
                 warn: rgb(0x9D5D00),
                 danger: rgb(0xC42B1C),
@@ -136,7 +172,6 @@ impl Palette {
                 control: rgb(0x2D2D2D),
                 control_stroke: rgb(0x454545),
                 track: rgb(0x404040),
-                tint: rgb(0x2C3A42),
                 info: rgb(0x26343D),
                 warn: rgb(0xFCE100),
                 danger: rgb(0xFF99A4),
@@ -155,7 +190,6 @@ impl Palette {
                 control: rgb(0xFFFFFF),
                 control_stroke: rgb(0xD3D0C6),
                 track: rgb(0xE8E5DD),
-                tint: rgb(0xE6F0EA),
                 info: rgb(0xE9F1EC),
                 warn: rgb(0x8A5300),
                 danger: rgb(0xB3261E),
@@ -174,48 +208,81 @@ impl Palette {
                 control: rgb(0x272B27),
                 control_stroke: rgb(0x40463F),
                 track: rgb(0x363B35),
-                tint: rgb(0x27352D),
                 info: rgb(0x24332B),
                 warn: rgb(0xF2C14E),
                 danger: rgb(0xF2A097),
             },
-            (Look::Ledger, false) => Palette {
+            (Look::Compact, false) => Palette {
+                base: rgb(0xF7F7F7),
+                layer: rgb(0xFFFFFF),
+                stroke: rgb(0xE1E1E1),
+                text: rgb(0x1A1A1A),
+                text_secondary: rgb(0x595959),
+                accent: rgb(0x00727A),
+                accent_hover: rgb(0x005F66),
+                on_accent: rgb(0xFFFFFF),
+                selected: rgb(0xDDEFF0),
+                hover: rgb(0xF2F4F4),
+                control: rgb(0xFFFFFF),
+                control_stroke: rgb(0xCFCFCF),
+                track: rgb(0xE4E6E6),
+                info: rgb(0xE6F3F3),
+                warn: rgb(0x8F5200),
+                danger: rgb(0xC42B1C),
+            },
+            (Look::Compact, true) => Palette {
+                base: rgb(0x1C1C1C),
+                layer: rgb(0x232323),
+                stroke: rgb(0x363636),
+                text: rgb(0xF5F5F5),
+                text_secondary: rgb(0xBDBDBD),
+                accent: rgb(0x4FC3C7),
+                accent_hover: rgb(0x72D1D4),
+                on_accent: rgb(0x00262A),
+                selected: rgb(0x203A3C),
+                hover: rgb(0x2B2D2D),
+                control: rgb(0x2A2A2A),
+                control_stroke: rgb(0x444444),
+                track: rgb(0x3A3D3D),
+                info: rgb(0x1F3335),
+                warn: rgb(0xF5C451),
+                danger: rgb(0xFF99A4),
+            },
+            (Look::Contrast, false) => Palette {
                 base: rgb(0xFFFFFF),
                 layer: rgb(0xFFFFFF),
-                stroke: rgb(0xE6E8EC),
-                text: rgb(0x111827),
-                text_secondary: rgb(0x4B5563),
-                accent: rgb(0x4338CA),
-                accent_hover: rgb(0x3730A3),
+                stroke: rgb(0x6B6B6B),
+                text: rgb(0x000000),
+                text_secondary: rgb(0x2E2E2E),
+                accent: rgb(0x0A3BA8),
+                accent_hover: rgb(0x062C80),
                 on_accent: rgb(0xFFFFFF),
-                selected: rgb(0xEDEEFB),
-                hover: rgb(0xF7F7FA),
+                selected: rgb(0xD6E0F7),
+                hover: rgb(0xEDEDED),
                 control: rgb(0xFFFFFF),
-                control_stroke: rgb(0xCFD3DA),
-                track: rgb(0xE8E9EE),
-                tint: rgb(0xECEBFB),
-                info: rgb(0xF1F1FC),
-                warn: rgb(0x92400E),
-                danger: rgb(0xB91C1C),
+                control_stroke: rgb(0x3D3D3D),
+                track: rgb(0xFFFFFF),
+                info: rgb(0xE3EAF9),
+                warn: rgb(0x7A3E00),
+                danger: rgb(0xA4000F),
             },
-            (Look::Ledger, true) => Palette {
-                base: rgb(0x14161B),
-                layer: rgb(0x14161B),
-                stroke: rgb(0x2A2E36),
-                text: rgb(0xF3F4F6),
-                text_secondary: rgb(0xB3B9C4),
-                accent: rgb(0xA5B4FC),
-                accent_hover: rgb(0xC7D2FE),
-                on_accent: rgb(0x111827),
-                selected: rgb(0x262A40),
-                hover: rgb(0x1C1F26),
-                control: rgb(0x1B1E25),
-                control_stroke: rgb(0x3A3F4A),
-                track: rgb(0x2A2E36),
-                tint: rgb(0x222538),
-                info: rgb(0x1E2233),
-                warn: rgb(0xFBBF24),
-                danger: rgb(0xFCA5A5),
+            (Look::Contrast, true) => Palette {
+                base: rgb(0x000000),
+                layer: rgb(0x000000),
+                stroke: rgb(0x9A9A9A),
+                text: rgb(0xFFFFFF),
+                text_secondary: rgb(0xE6E6E6),
+                accent: rgb(0xFFD60A),
+                accent_hover: rgb(0xFFE24D),
+                on_accent: rgb(0x000000),
+                selected: rgb(0x3D3300),
+                hover: rgb(0x1F1F1F),
+                control: rgb(0x000000),
+                control_stroke: rgb(0xC8C8C8),
+                track: rgb(0x000000),
+                info: rgb(0x2A2400),
+                warn: rgb(0xFFD60A),
+                danger: rgb(0xFF8A8A),
             },
         }
     }
@@ -228,22 +295,27 @@ impl Palette {
 
 fn restyle(style: &mut egui::Style, look: Look, p: &Palette) {
     let radius = match look {
-        Look::Ledger => CornerRadius::same(6),
+        Look::Contrast => CornerRadius::same(2),
         _ => CornerRadius::same(4),
     };
+    let ts = look.text_size();
     style.text_styles = [
-        (TextStyle::Small, FontId::proportional(12.0)),
-        (TextStyle::Body, FontId::proportional(14.0)),
-        (TextStyle::Button, FontId::proportional(14.0)),
-        (TextStyle::Heading, FontId::new(20.0, semibold())),
-        (TextStyle::Monospace, FontId::monospace(13.0)),
+        (TextStyle::Small, FontId::proportional(ts - 2.0)),
+        (TextStyle::Body, FontId::proportional(ts)),
+        (TextStyle::Button, FontId::proportional(ts)),
+        (TextStyle::Heading, FontId::new(ts + 6.0, semibold())),
+        (TextStyle::Monospace, FontId::monospace(ts - 1.0)),
     ]
     .into();
 
     let s = &mut style.spacing;
     s.item_spacing = egui::vec2(8.0, 6.0);
-    s.button_padding = egui::vec2(12.0, 6.0);
-    s.interact_size = egui::vec2(32.0, 32.0);
+    let h = look.control_height();
+    s.button_padding = egui::vec2(
+        if look == Look::Compact { 10.0 } else { 12.0 },
+        (h - ts) / 2.0 - 3.0,
+    );
+    s.interact_size = egui::vec2(h, h);
     s.menu_margin = Margin::same(6);
     s.window_margin = Margin::same(20);
     s.combo_height = 300.0;
@@ -297,7 +369,11 @@ fn restyle(style: &mut egui::Style, look: Look, p: &Palette) {
 
     w.hovered.bg_fill = p.hover;
     w.hovered.weak_bg_fill = p.hover;
-    w.hovered.bg_stroke = Stroke::new(1.0, p.control_stroke);
+    w.hovered.bg_stroke = if look == Look::Contrast {
+        Stroke::new(1.5, p.accent)
+    } else {
+        Stroke::new(1.0, p.control_stroke)
+    };
     w.hovered.fg_stroke = Stroke::new(1.0, p.text);
     w.hovered.corner_radius = radius;
     w.hovered.expansion = 0.0;
@@ -317,12 +393,15 @@ fn restyle(style: &mut egui::Style, look: Look, p: &Palette) {
     t.hovered_row_fill = Some(p.hover);
     t.selected_row_fill = Some(p.selected);
     t.header_stroke = Stroke::new(1.0, p.stroke);
-    t.row_stroke = if look == Look::Ledger {
+    t.row_stroke = if look == Look::Contrast {
         Stroke::new(1.0, p.stroke)
     } else {
         Stroke::NONE
     };
     t.column_stroke = Stroke::NONE;
+    if look == Look::Compact {
+        t.header_fill = p.base;
+    }
     t.outer_stroke = Stroke::NONE;
     t.resize_stroke = Some(Stroke::NONE);
 }

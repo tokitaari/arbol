@@ -23,7 +23,7 @@ impl ArbolApp {
         let p = Palette::current(look, ui);
         let window_width = ui.available_width();
         let pane = look == Look::Canopy && window_width >= PANE_MIN_WINDOW;
-        let side = if look == Look::Ledger { 24 } else { 12 };
+        let side = if look == Look::Compact { 8 } else { 12 };
 
         egui::Panel::top("m-top")
             .frame(Frame::new().fill(p.base).inner_margin(Margin {
@@ -32,7 +32,7 @@ impl ArbolApp {
                 top: 2,
                 bottom: 10,
             }))
-            .show_separator_line(look == Look::Ledger)
+            .show_separator_line(!look.card())
             .show(ui, |ui| {
                 self.menu_bar(ui);
                 ui.add_space(6.0);
@@ -45,7 +45,7 @@ impl ArbolApp {
                     .fill(p.base)
                     .inner_margin(Margin::symmetric(side + 4, 6)),
             )
-            .show_separator_line(look == Look::Ledger)
+            .show_separator_line(!look.card())
             .show(ui, |ui| self.modern_status(ui, &p));
 
         if pane {
@@ -63,7 +63,7 @@ impl ArbolApp {
         }
 
         let outer = match look {
-            Look::Ledger => Margin::symmetric(24, 0),
+            Look::Compact => Margin::ZERO,
             _ => Margin {
                 left: if pane { 4 } else { 12 },
                 right: 12,
@@ -74,13 +74,16 @@ impl ArbolApp {
         egui::CentralPanel::default_margins()
             .frame(Frame::new().fill(p.base).inner_margin(outer))
             .show(ui, |ui| {
-                let card = match look {
-                    Look::Ledger => Frame::new().inner_margin(Margin::symmetric(0, 8)),
-                    _ => Frame::new()
+                let card = if look.card() {
+                    Frame::new()
                         .fill(p.layer)
                         .stroke(Stroke::new(1.0, p.stroke))
-                        .corner_radius(8)
-                        .inner_margin(Margin::symmetric(8, 6)),
+                        .corner_radius(if look == Look::Contrast { 4 } else { 8 })
+                        .inner_margin(Margin::symmetric(8, 6))
+                } else {
+                    Frame::new()
+                        .fill(p.layer)
+                        .inner_margin(Margin::symmetric(8, 4))
                 };
                 card.show(ui, |ui| {
                     ui.set_min_size(ui.available_size());
@@ -89,7 +92,8 @@ impl ArbolApp {
                     } else if self.done.is_none() {
                         self.empty_state(ui, &p, !pane);
                     } else {
-                        if look != Look::Fluent {
+                        // The large total gives way to rows in short windows.
+                        if look.big_total() && tall_window(ui) {
                             self.summary_header(ui, &p, look);
                         }
                         self.admin_hint(ui, &p);
@@ -123,7 +127,10 @@ impl ArbolApp {
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut self.target)
                         .desired_width(width)
-                        .margin(Margin::symmetric(10, 7))
+                        .margin(Margin::symmetric(
+                            10,
+                            ((ui.spacing().interact_size.y - 18.0) / 2.0) as i8,
+                        ))
                         .hint_text("Drive or folder"),
                 );
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -199,7 +206,7 @@ impl ArbolApp {
         } else {
             d.tree.size
         };
-        let pad = if look == Look::Ledger { 0 } else { 12 };
+        let pad = if look.card() { 12 } else { 4 };
         Frame::new()
             .inner_margin(Margin {
                 left: pad,
@@ -297,7 +304,7 @@ impl ArbolApp {
                 return;
             };
             let mut parts = Vec::new();
-            if self.settings.look == Look::Fluent {
+            if !self.settings.look.big_total() || !tall_window(ui) {
                 let size = if self.settings.on_disk {
                     d.tree.allocated
                 } else {
@@ -404,7 +411,12 @@ impl ArbolApp {
         let width = ui.available_width();
         let show_files = width >= 620.0;
         let show_folders = width >= 720.0;
-        let ledger = look == Look::Ledger;
+        let ts = look.text_size();
+        let bar_h = match look {
+            Look::Compact => 3.0,
+            Look::Contrast => 8.0,
+            _ => 4.0,
+        };
 
         let mut toggle: Option<PathBuf> = None;
         let mut select: Option<PathBuf> = None;
@@ -432,11 +444,7 @@ impl ArbolApp {
                     .resizable(false),
             )
             .column(Column::initial(96.0).at_least(80.0))
-            .column(if ledger {
-                Column::initial(72.0).at_least(60.0)
-            } else {
-                Column::initial(150.0).at_least(100.0)
-            });
+            .column(Column::initial(150.0).at_least(100.0));
         if show_files {
             table = table.column(Column::initial(84.0).at_least(60.0));
         }
@@ -445,46 +453,44 @@ impl ArbolApp {
         }
 
         table
-            .header(36.0, |mut header| {
-                let mut head =
-                    |ui: &mut egui::Ui, label: &str, key: Option<SortKey>, right: bool| {
-                        let layout = if right {
-                            Layout::right_to_left(Align::Center)
-                        } else {
-                            Layout::left_to_right(Align::Center)
-                        };
-                        ui.with_layout(layout, |ui| {
-                            if header_label(ui, p, label, key.map(|k| k == sort)).clicked() {
-                                if let Some(k) = key {
-                                    new_sort = Some(k);
+            .header(
+                if look == Look::Compact { 30.0 } else { 36.0 },
+                |mut header| {
+                    let mut head =
+                        |ui: &mut egui::Ui, label: &str, key: Option<SortKey>, right: bool| {
+                            let layout = if right {
+                                Layout::right_to_left(Align::Center)
+                            } else {
+                                Layout::left_to_right(Align::Center)
+                            };
+                            ui.with_layout(layout, |ui| {
+                                if header_label(ui, p, label, key.map(|k| k == sort), ts - 1.0)
+                                    .clicked()
+                                {
+                                    if let Some(k) = key {
+                                        new_sort = Some(k);
+                                    }
                                 }
-                            }
-                        });
-                    };
-                header.col(|ui| head(ui, "Name", Some(SortKey::Name), false));
-                header.col(|ui| {
-                    head(
-                        ui,
-                        if on_disk { "On disk" } else { "Size" },
-                        Some(size_key),
-                        true,
-                    )
-                });
-                header.col(|ui| {
-                    head(
-                        ui,
-                        if ledger { "Share" } else { "% of parent" },
-                        None,
-                        !ledger,
-                    )
-                });
-                if show_files {
-                    header.col(|ui| head(ui, "Files", Some(SortKey::Files), true));
-                }
-                if show_folders {
-                    header.col(|ui| head(ui, "Folders", None, true));
-                }
-            })
+                            });
+                        };
+                    header.col(|ui| head(ui, "Name", Some(SortKey::Name), false));
+                    header.col(|ui| {
+                        head(
+                            ui,
+                            if on_disk { "On disk" } else { "Size" },
+                            Some(size_key),
+                            true,
+                        )
+                    });
+                    header.col(|ui| head(ui, "% of parent", None, true));
+                    if show_files {
+                        header.col(|ui| head(ui, "Files", Some(SortKey::Files), true));
+                    }
+                    if show_folders {
+                        header.col(|ui| head(ui, "Folders", None, true));
+                    }
+                },
+            )
             .body(|body| {
                 body.rows(look.row_height(), rows.len(), |mut row| {
                     let r = &rows[row.index()];
@@ -511,23 +517,7 @@ impl ArbolApp {
 
                     row.col(|ui| {
                         let cell = ui.max_rect();
-                        if ledger {
-                            // Share of the parent, drawn behind the name.
-                            let indent = r.depth as f32 * 20.0;
-                            let bar = Rect::from_min_size(
-                                Pos2::new(cell.left() + indent - 4.0, cell.top() + 5.0),
-                                Vec2::new(
-                                    (cell.width() - indent + 4.0).max(0.0) * frac,
-                                    cell.height() - 10.0,
-                                ),
-                            );
-                            let tint = if selected {
-                                p.accent.gamma_multiply(0.2)
-                            } else {
-                                p.tint
-                            };
-                            ui.painter().rect_filled(bar, 4, tint);
-                        } else if selected {
+                        if selected {
                             // Fluent selection indicator.
                             let pill = Rect::from_center_size(
                                 Pos2::new(cell.left() - 5.0, cell.center().y),
@@ -559,7 +549,7 @@ impl ArbolApp {
                         paint_icon_for(ui.painter(), icon_rect, icon, p, look);
                         let text = match r.kind {
                             RowKind::Folder => {
-                                RichText::new(name).font(FontId::new(14.0, semibold()))
+                                RichText::new(name).font(FontId::new(ts, semibold()))
                             }
                             RowKind::File(_) => RichText::new(name),
                             RowKind::Files => RichText::new(name).italics().color(p.text_secondary),
@@ -573,28 +563,29 @@ impl ArbolApp {
                     });
                     row.col(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let text = RichText::new(format_size(size));
-                            let text = if ledger && r.kind == RowKind::Folder {
-                                text.font(FontId::new(14.0, semibold()))
-                            } else {
-                                text
-                            };
-                            ui.label(text);
+                            ui.label(RichText::new(format_size(size)));
                         });
                     });
                     row.col(|ui| {
                         let pct =
                             RichText::new(format!("{:.1}%", frac * 100.0)).color(p.text_secondary);
-                        if ledger {
-                            ui.label(pct);
-                            return;
-                        }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.add_sized([46.0, 20.0], egui::Label::new(pct).halign(Align::Max));
+                            ui.add_sized(
+                                [ts * 3.4, 20.0],
+                                egui::Label::new(pct).halign(Align::Max),
+                            );
                             let w = ui.available_width().max(10.0);
                             let (rect, _) =
-                                ui.allocate_exact_size(Vec2::new(w, 4.0), Sense::hover());
+                                ui.allocate_exact_size(Vec2::new(w, bar_h), Sense::hover());
                             ui.painter().rect_filled(rect, 2, p.track);
+                            if look == Look::Contrast {
+                                ui.painter().rect_stroke(
+                                    rect,
+                                    2,
+                                    Stroke::new(1.0, p.text),
+                                    StrokeKind::Outside,
+                                );
+                            }
                             let mut fill = rect;
                             fill.set_width((rect.width() * frac).max(if frac > 0.0 {
                                 2.0
@@ -659,11 +650,21 @@ pub(crate) fn group(n: u64) -> String {
     out
 }
 
+/// Whether the window is tall enough for the large total above the table.
+fn tall_window(ui: &egui::Ui) -> bool {
+    ui.ctx().content_rect().height() > 560.0
+}
+
+fn body_size(ui: &egui::Ui) -> f32 {
+    egui::TextStyle::Body.resolve(ui.style()).size
+}
+
 /// The primary action: accent fill, text in the "on accent" colour.
 fn accent_button(ui: &mut egui::Ui, p: &Palette, label: &str, enabled: bool) -> egui::Response {
-    let font = FontId::new(14.0, semibold());
+    let font = FontId::new(body_size(ui), semibold());
     let galley = ui.painter().layout_no_wrap(label.into(), font, p.on_accent);
-    let size = Vec2::new((galley.size().x + 32.0).max(80.0), 32.0);
+    let h = ui.spacing().interact_size.y;
+    let size = Vec2::new((galley.size().x + 32.0).max(80.0), h);
     let sense = if enabled {
         Sense::click()
     } else {
@@ -707,13 +708,13 @@ fn segmented<T: PartialEq + Copy>(
         .inner_margin(Margin::same(2))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            ui.spacing_mut().interact_size.y = 26.0;
+            ui.spacing_mut().interact_size.y -= 6.0;
             ui.spacing_mut().button_padding.y = 3.0;
             for (v, label) in options {
                 let on = *value == v;
                 let text = if on {
                     RichText::new(label)
-                        .font(FontId::new(14.0, semibold()))
+                        .font(FontId::new(body_size(ui), semibold()))
                         .color(p.text)
                 } else {
                     RichText::new(label).color(p.text_secondary)
@@ -722,7 +723,7 @@ fn segmented<T: PartialEq + Copy>(
                     .fill(if on { p.selected } else { Color32::TRANSPARENT })
                     .stroke(Stroke::NONE)
                     .corner_radius(3)
-                    .min_size(Vec2::new(0.0, 26.0));
+                    .min_size(Vec2::new(0.0, ui.spacing().interact_size.y));
                 if ui.add(b).clicked() {
                     *value = v;
                 }
@@ -736,9 +737,10 @@ fn header_label(
     p: &Palette,
     label: &str,
     active: Option<bool>,
+    size: f32,
 ) -> egui::Response {
     let on = active == Some(true);
-    let font = FontId::new(13.0, semibold());
+    let font = FontId::new(size, semibold());
     let color = if on { p.text } else { p.text_secondary };
     let galley = ui.painter().layout_no_wrap(label.into(), font, color);
     let arrow = if on { 14.0 } else { 0.0 };
@@ -856,8 +858,8 @@ fn paint_icon_for(painter: &egui::Painter, rect: Rect, icon: Icon, p: &Palette, 
                 Pos2::new(body.left() + 6.0, body.top() + 2.0),
             );
             match look {
-                Look::Ledger => {
-                    let s = Stroke::new(1.2, p.text_secondary);
+                Look::Contrast => {
+                    let s = Stroke::new(1.5, p.text);
                     painter.rect_stroke(tab, CornerRadius::same(1), s, StrokeKind::Inside);
                     painter.rect_stroke(body, CornerRadius::same(2), s, StrokeKind::Inside);
                 }
