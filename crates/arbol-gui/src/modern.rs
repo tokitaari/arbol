@@ -866,6 +866,9 @@ fn paint_icon_for(painter: &egui::Painter, rect: Rect, icon: Icon, p: &Palette, 
                 _ => {
                     let fill = match look {
                         Look::Canopy => p.accent.gamma_multiply(0.75),
+                        // Catppuccin Yellow (Latte / Mocha).
+                        Look::Catppuccin if p.base.r() < 128 => Color32::from_rgb(0xF9, 0xE2, 0xAF),
+                        Look::Catppuccin => Color32::from_rgb(0xDF, 0x8E, 0x1D),
                         _ if p.base.r() < 128 => Color32::from_rgb(0xE8, 0xB3, 0x4B),
                         _ => Color32::from_rgb(0xF2, 0xBE, 0x4A),
                     };

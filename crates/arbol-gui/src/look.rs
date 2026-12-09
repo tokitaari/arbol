@@ -23,14 +23,18 @@ pub enum Look {
     /// High contrast: larger text, solid lines and thick share bars; black
     /// and yellow in dark mode.
     Contrast,
+    /// The Catppuccin palette (catppuccin.com, MIT licence): Latte in light
+    /// mode, Mocha in dark mode, mauve accent.
+    Catppuccin,
 }
 
 impl Look {
-    pub const ALL: [Look; 5] = [
+    pub const ALL: [Look; 6] = [
         Look::Fluent,
         Look::Canopy,
         Look::Compact,
         Look::Contrast,
+        Look::Catppuccin,
         Look::Classic,
     ];
 
@@ -41,6 +45,7 @@ impl Look {
             Look::Canopy => "Canopy",
             Look::Compact => "Compact",
             Look::Contrast => "Contrast",
+            Look::Catppuccin => "Catppuccin",
         }
     }
 
@@ -67,7 +72,7 @@ impl Look {
     pub fn row_height(self) -> f32 {
         match self {
             Look::Classic => 20.0,
-            Look::Fluent | Look::Canopy => 32.0,
+            Look::Fluent | Look::Canopy | Look::Catppuccin => 32.0,
             Look::Compact => 26.0,
             Look::Contrast => 36.0,
         }
@@ -93,7 +98,10 @@ impl Look {
 
     /// Content sits on a raised card (otherwise edge to edge).
     pub fn card(self) -> bool {
-        matches!(self, Look::Fluent | Look::Canopy | Look::Contrast)
+        matches!(
+            self,
+            Look::Fluent | Look::Canopy | Look::Contrast | Look::Catppuccin
+        )
     }
 
     /// A large total above the table (otherwise the total is in the status bar).
@@ -248,6 +256,44 @@ impl Palette {
                 warn: rgb(0xF5C451),
                 danger: rgb(0xFF99A4),
             },
+            // Latte: https://catppuccin.com/palette/
+            (Look::Catppuccin, false) => Palette {
+                base: rgb(0xE6E9EF),           // Mantle
+                layer: rgb(0xEFF1F5),          // Base
+                stroke: rgb(0xCCD0DA),         // Surface 0
+                text: rgb(0x4C4F69),           // Text
+                text_secondary: rgb(0x5C5F77), // Subtext 1
+                accent: rgb(0x8839EF),         // Mauve
+                accent_hover: rgb(0x7287FD),   // Lavender
+                on_accent: rgb(0xEFF1F5),
+                selected: rgb(0xE0D5F4),
+                hover: rgb(0xE6E9EF),
+                control: rgb(0xEFF1F5),
+                control_stroke: rgb(0xBCC0CC), // Surface 1
+                track: rgb(0xCCD0DA),
+                info: rgb(0xD6E0F5),
+                warn: rgb(0xB35A00),
+                danger: rgb(0xD20F39), // Red
+            },
+            // Mocha
+            (Look::Catppuccin, true) => Palette {
+                base: rgb(0x181825),           // Mantle
+                layer: rgb(0x1E1E2E),          // Base
+                stroke: rgb(0x313244),         // Surface 0
+                text: rgb(0xCDD6F4),           // Text
+                text_secondary: rgb(0xBAC2DE), // Subtext 1
+                accent: rgb(0xCBA6F7),         // Mauve
+                accent_hover: rgb(0xB4BEFE),   // Lavender
+                on_accent: rgb(0x11111B),      // Crust
+                selected: rgb(0x3D3652),
+                hover: rgb(0x26263A),
+                control: rgb(0x24243A),
+                control_stroke: rgb(0x45475A), // Surface 1
+                track: rgb(0x313244),
+                info: rgb(0x2E354D),
+                warn: rgb(0xF9E2AF),   // Yellow
+                danger: rgb(0xF38BA8), // Red
+            },
             (Look::Contrast, false) => Palette {
                 base: rgb(0xFFFFFF),
                 layer: rgb(0xFFFFFF),
@@ -296,6 +342,7 @@ impl Palette {
 fn restyle(style: &mut egui::Style, look: Look, p: &Palette) {
     let radius = match look {
         Look::Contrast => CornerRadius::same(2),
+        Look::Catppuccin => CornerRadius::same(6),
         _ => CornerRadius::same(4),
     };
     let ts = look.text_size();
