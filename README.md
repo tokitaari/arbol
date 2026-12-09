@@ -26,8 +26,9 @@ file to:
 The **View** menu switches between file size and **size on disk**, expands or
 collapses everything, and turns the file list off (then each folder shows a
 `[N files]` summary row instead, which saves memory on very large drives).
-**View → Settings** also picks a light, dark or system theme; settings are
-remembered. **Help → About** shows the version. You can also start it with a
+**View → Settings** also picks a light, dark or system theme and one of six
+looks (Fluent, Canopy, Compact, Contrast, Catppuccin and Classic, see the
+[theme gallery](docs/themes.md)); settings are remembered. **Help → About** shows the version. You can also start it with a
 path: `arbol-gui D:\`.
 
 On Windows, if Arbol isn't running as administrator, the status bar offers
