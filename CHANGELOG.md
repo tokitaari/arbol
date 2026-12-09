@@ -16,6 +16,7 @@ The release workflow uses the section of a version as the text of its GitHub Rel
   look stays available as Classic (View > Settings > Look). The new looks use the system
   font (Segoe UI on Windows), hide the Files and Folders columns in narrow windows, and
   show thousands separators.
+- A theme gallery with light and dark screenshots of every look: `docs/themes.md`.
 
 ### Fixed
 - The Name column now grows and shrinks with the window instead of keeping its first width.
