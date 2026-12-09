@@ -12,7 +12,7 @@ use egui_extras::{Column, TableBuilder};
 
 use crate::look::{semibold, Look, Palette};
 use crate::model::{own_files, visible_rows, Row, RowKind, SortKey};
-use crate::{restart_as_admin, row_info, row_menu, Action, ArbolApp, RowInfo};
+use crate::{can_elevate, restart_as_admin, row_info, row_menu, Action, ArbolApp, RowInfo};
 
 /// Below this window width the Canopy locations pane is hidden.
 const PANE_MIN_WINDOW: f32 = 900.0;
@@ -239,7 +239,7 @@ impl ArbolApp {
 
     fn admin_hint(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let Some(d) = &self.done else { return };
-        if !cfg!(windows) || d.fast {
+        if !cfg!(windows) || d.fast || !can_elevate() {
             return;
         }
         let narrow = ui.available_width() < 640.0;

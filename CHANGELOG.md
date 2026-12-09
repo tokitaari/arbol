@@ -18,6 +18,14 @@ The release workflow uses the section of a version as the text of its GitHub Rel
 ### Fixed
 - The Name column now grows and shrinks with the window instead of keeping its first width.
 
+## [0.2.2] - 2026-12-09
+
+### Changed
+- Microsoft Store version: hides *Restart as administrator* when its package doesn't
+  declare `allowElevation` (the Store rarely approves it), so it no longer offers a
+  button that can't work. The release workflow now builds the Store package without
+  `allowElevation` unless the variable `STORE_ALLOW_ELEVATION` is `true`.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed
@@ -87,7 +95,8 @@ The release workflow uses the section of a version as the text of its GitHub Rel
   Linux x64 and macOS (Apple Silicon and Intel) on a `v*` tag and publishes a GitHub Release
   with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/tokitaari/arbol/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/tokitaari/arbol/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/tokitaari/arbol/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tokitaari/arbol/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/tokitaari/arbol/releases/tag/v0.1.0

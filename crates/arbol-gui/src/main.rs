@@ -342,7 +342,7 @@ impl ArbolApp {
                 if d.errors > 0 {
                     ui.label(format!("· {} items could not be read", d.errors));
                 }
-                if cfg!(windows) && !d.fast {
+                if cfg!(windows) && !d.fast && can_elevate() {
                     ui.separator();
                     ui.label("Run as administrator for a much faster scan.");
                     if ui.button("Restart as administrator").clicked() {
@@ -978,6 +978,26 @@ fn list_drives() -> Vec<String> {
         }
     }
     drives
+}
+
+/// Whether "Restart as administrator" can work. An MSIX package (the
+/// Microsoft Store version) may only elevate when its manifest declares the
+/// `allowElevation` capability; the manifest sits next to the executable.
+fn can_elevate() -> bool {
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CAN.get_or_init(|| {
+        let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        else {
+            return true;
+        };
+        match std::fs::read_to_string(dir.join("AppxManifest.xml")) {
+            Ok(manifest) => manifest.contains("\"allowElevation\""),
+            // Not packaged: zip or installer, elevation always works.
+            Err(_) => true,
+        }
+    })
 }
 
 /// Start a new elevated copy of Arbol for `target` and close this one.

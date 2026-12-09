@@ -76,15 +76,22 @@ SignPath-signed `.exe` files and installer.
 
 ### Admin rights (`allowElevation`)
 
-The fast NTFS scan needs administrator rights. The MSIX declares the
-restricted capability `allowElevation` so **Restart as administrator** works
-in the Store version. The Store reviews restricted capabilities strictly:
-explain in the submission's *Submission options → Restricted capabilities*
-why it's needed (reading the NTFS Master File Table read-only for a fast
-disk usage scan, only after the user clicks Restart as administrator), and
-consider asking `reportapp@microsoft.com` beforehand. If it's refused, set
-the variable `STORE_ALLOW_ELEVATION` to `false`: the Store version then
-always uses the normal (slower) folder scan.
+The fast NTFS scan needs administrator rights. Microsoft's certification
+team says the restricted capability `allowElevation` is "in most cases" not
+approved for Store apps and is not pre-approved, so the Store version is
+built without it unless the repository variable `STORE_ALLOW_ELEVATION` is
+`true`. The Store version then always uses the normal folder scan and hides
+**Restart as administrator** (it finds no `allowElevation` in the
+`AppxManifest.xml` next to its executable). The fast scan stays available in
+the zip and the installer from GitHub Releases.
+
+To try `allowElevation` anyway, set `STORE_ALLOW_ELEVATION` to `true` and
+give a detailed justification under *Submission options → Restricted
+capabilities*: why the app needs it and which alternatives were considered,
+the least-privilege limits (read-only volume access after an explicit
+user click), safeguards against misuse, and an assurance that it is used
+only for that purpose. A support contact is required under *Properties →
+Support info*.
 
 ### Store listing
 
